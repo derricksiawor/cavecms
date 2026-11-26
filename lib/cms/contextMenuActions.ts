@@ -751,10 +751,10 @@ function copyColumnToClipboard(ctx: MenuContext): void {
  *  the server's SectionMetaSchema will reject anything else at the
  *  POST boundary, but this client-side derivation keeps the paste
  *  request well-formed. */
-function deriveSectionColumns(meta: unknown): 1 | 2 | 3 | 4 {
+function deriveSectionColumns(meta: unknown): 1 | 2 | 3 | 4 | 5 | 6 {
   if (meta && typeof meta === 'object') {
     const c = (meta as Record<string, unknown>)['columns']
-    if (c === 1 || c === 2 || c === 3 || c === 4) return c
+    if (c === 1 || c === 2 || c === 3 || c === 4 || c === 5 || c === 6) return c
   }
   return 1
 }

@@ -27,6 +27,8 @@ const KEY_ORDER: SettingsKey[] = [
   'footer',
   'default_seo',
   'organization_json_ld',
+  'project_pages',
+  'custom_css',
 ]
 
 export const dynamic = 'force-dynamic'

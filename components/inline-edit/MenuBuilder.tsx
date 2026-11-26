@@ -119,6 +119,7 @@ export function MenuBuilder({
               }
               onLabel={(v) => setParent(node.id, 'label', v)}
               onHref={(v) => setParent(node.id, 'href', v)}
+              onPhoneOnly={(v) => emit(nodes.map((n) => (n.id === node.id ? { ...n, hideOnDesktop: v || undefined } : n)))}
               onIndent={() => emit(indentParent(nodes, node.id, cfg))}
               onAddChild={() => addChild(node.id)}
               onRemove={helpers.remove}
@@ -161,6 +162,7 @@ function ParentRow({
   canOutdent,
   onLabel,
   onHref,
+  onPhoneOnly,
   onIndent,
   onAddChild,
   onRemove,
@@ -178,6 +180,7 @@ function ParentRow({
   canOutdent: boolean
   onLabel: (v: string) => void
   onHref: (v: string) => void
+  onPhoneOnly: (v: boolean) => void
   onIndent: () => void
   onAddChild: () => void
   onRemove: () => void
@@ -207,6 +210,17 @@ function ParentRow({
             onChange={(e) => onHref(e.target.value)}
             className="min-w-0 flex-1"
           />
+        )}
+        {shape.parentHrefKey && (
+          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 px-1 text-[11px] text-warm-stone" title="Show this link in the phone menu only">
+            <input
+              type="checkbox"
+              checked={node.hideOnDesktop === true}
+              onChange={(e) => onPhoneOnly(e.target.checked)}
+              className="h-4 w-4 accent-copper-500"
+            />
+            Phone only
+          </label>
         )}
         <RowBtn label={`Nest as ${shape.childNoun}`} disabled={!canIndent} onClick={onIndent}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

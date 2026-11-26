@@ -167,9 +167,15 @@ export function SectionFrame({
       : parsed.backgroundImage
         ? [parsed.backgroundImage]
         : []
+  // Phone versions pair with the slides by position (resolved before the
+  // unresolved-row filter so the pairing never shifts).
+  const mobileMetas = parsed.backgroundSlides?.length ? (parsed.backgroundSlidesMobile ?? []) : []
   const slides = slideMetas
-    .map((m) => ({ src: resolveBgSrc(m), alt: m.alt }))
-    .filter((s): s is { src: string; alt: string } => s.src !== null)
+    .map((m, i) => {
+      const mm = mobileMetas[i]
+      return { src: resolveBgSrc(m), alt: m.alt, mobileSrc: mm ? resolveBgSrc(mm) : null }
+    })
+    .filter((s): s is { src: string; alt: string; mobileSrc: string | null } => s.src !== null)
   const kenBurns = parsed.kenBurns ?? 'none'
   const overlay = parsed.backgroundOverlay ?? 'none'
   const minHeight = parsed.minHeight ?? 'none'
@@ -192,6 +198,24 @@ export function SectionFrame({
   // Per-block custom CSS (E19) — scoped to `.cms-r-{sectionId}`.
   const sectionCss = buildScopedCss(sectionId, parsed.customCss, parsed.customCssHover)
 
+  const overlayLayer =
+    overlay !== 'none' ? (
+      <div aria-hidden="true" className={clsx('pointer-events-none absolute inset-0', SECTION_OVERLAY_CLASS[overlay])} />
+    ) : null
+  const contentLayer = (
+    <div
+      className={clsx(
+        'mx-auto grid w-full gap-8 px-6 sm:px-10',
+        SECTION_CONTENT_WIDTH_CLASS[parsed.contentMaxWidth ?? 'xl'],
+        // Bump content above the bg + overlay layers so click
+        // affordances + heading still respond to the cursor.
+        (hasCoverImage || hasVideo) && 'relative z-10',
+        SECTION_COLUMNS_CLASS[gridColumns],
+      )}
+    >
+      {children}
+    </div>
+  )
   return (
     <section
       data-section-id={exposeId ? sectionId : undefined}
@@ -203,6 +227,7 @@ export function SectionFrame({
         (hasCoverImage || hasDivider || hasVideo) && 'relative overflow-hidden',
         decorationHoverClass(parsed),
         sectionCss && `cms-r-${sectionId}`,
+        parsed.cssClass,
         SECTION_BACKGROUND_CLASS[parsed.background],
         SECTION_PADDING_CLASS[parsed.padding],
         SECTION_MIN_HEIGHT_CLASS[minHeight],
@@ -241,6 +266,9 @@ export function SectionFrame({
       {hasCoverImage && (
         <>
           {animatedBg ? (
+            // The slideshow holds the overlay and content between its
+            // pictures and its pause button, so the button comes after the
+            // section's own links in reading and tab order.
             <SectionBackdrop
               slides={slides}
               fitClass={SECTION_BG_FIT_CLASS[parsed.backgroundFit ?? 'cover']}
@@ -248,7 +276,14 @@ export function SectionFrame({
               kenBurns={kenBurns}
               transition={parsed.slideTransition ?? 'through-black'}
               intervalMs={parsed.slideIntervalMs ?? 6000}
-            />
+              pauseControl={parsed.slidePauseControl === true}
+              pauseLabel={parsed.slidePauseLabel}
+              playLabel={parsed.slidePlayLabel}
+              instanceId={sectionId}
+            >
+              {overlayLayer}
+              {contentLayer}
+            </SectionBackdrop>
           ) : (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
@@ -271,15 +306,7 @@ export function SectionFrame({
               fetchPriority="high"
             />
           )}
-          {overlay !== 'none' && (
-            <div
-              aria-hidden="true"
-              className={clsx(
-                'pointer-events-none absolute inset-0',
-                SECTION_OVERLAY_CLASS[overlay],
-              )}
-            />
-          )}
+          {!animatedBg && overlayLayer}
         </>
       )}
       {hasVideo && (
@@ -303,18 +330,7 @@ export function SectionFrame({
           )}
         </>
       )}
-      <div
-        className={clsx(
-          'mx-auto grid w-full gap-8 px-6 sm:px-10',
-          SECTION_CONTENT_WIDTH_CLASS[parsed.contentMaxWidth ?? 'xl'],
-          // Bump content above the bg + overlay layers so click
-          // affordances + heading still respond to the cursor.
-          (hasCoverImage || hasVideo) && 'relative z-10',
-          SECTION_COLUMNS_CLASS[gridColumns],
-        )}
-      >
-        {children}
-      </div>
+      {!(hasCoverImage && animatedBg) && contentLayer}
     </section>
   )
 }
@@ -473,6 +489,7 @@ export function ColumnFrame({
         cardClasses,
         decorationHoverClass(parsed),
         columnCss && `cms-r-${columnId}`,
+        parsed.cssClass,
         // Whole-card link: positions + isolates the stretched-link
         // overlay and enables the hover lift (see globals.css).
         hasCardLink && 'cms-card-link',

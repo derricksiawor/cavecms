@@ -30,16 +30,23 @@ export function MediaImg({ media, alt, variant = 'md', className, priority = fal
   const src = media.variants[variant] ?? media.variants.md ?? Object.values(media.variants)[0]
   if (!src) return <div className={className} aria-label={alt} />
 
-  // Build srcset from known variant widths when at least 2 variants are present.
+  // Build srcset from the variants' true widths (lib/media/sharp.ts encodes
+  // thumb 320, md 768 and lg 2400 wide, never enlarging a smaller original),
+  // so the browser picks the copy that really covers the drawn size.
+  const cap = (n: number) => (media.width ? Math.min(media.width, n) : n)
   const variantWidths: Array<[string, number]> = [
-    ['thumb', 400],
-    ['md', 800],
-    ['lg', 1600],
+    ['thumb', cap(320)],
+    ['md', cap(768)],
+    ['lg', cap(2400)],
   ]
   const srcsetParts: string[] = []
+  let lastW = 0
   for (const [key, w] of variantWidths) {
     const url = media.variants[key]
-    if (url) srcsetParts.push(`${url} ${w}w`)
+    if (url && w > lastW) {
+      srcsetParts.push(`${url} ${w}w`)
+      lastW = w
+    }
   }
   const srcset = srcsetParts.length >= 2 ? srcsetParts.join(', ') : undefined
 

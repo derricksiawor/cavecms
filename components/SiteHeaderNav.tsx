@@ -53,8 +53,8 @@ export function SiteHeaderNav({
   useEffect(() => setMounted(true), [])
   const pathname = mounted ? (livePathname ?? '') : initialPathname
   return (
-    <nav className="ml-auto hidden items-center gap-8 lg:flex">
-      {navItems.map((item, i) => {
+    <nav className="cms-header-nav ml-auto hidden items-center gap-8 lg:flex">
+      {navItems.filter((item) => !item.hideOnDesktop).map((item, i) => {
         // 1) Operator-authored submenu wins.
         if (item.children && item.children.length > 0) {
           return (

@@ -74,6 +74,7 @@ export const BLOCK_TONE_ENUMS = {
   lx_countdown: ['obsidian', 'ivory'],
   lx_flip_box: ['obsidian', 'ivory'],
   lx_hotspot: ['obsidian', 'ivory'],
+  lx_feature_picker: ['obsidian', 'ivory'],
   lx_progress: ['obsidian', 'ivory'],
   lx_toc: ['obsidian', 'ivory'],
   lx_share: ['obsidian', 'ivory', 'warm-stone'],

@@ -29,6 +29,8 @@ export const PUSH_SETTING_KEYS = [
   'organization_json_ld',
   'theme_palette',
   'mobile_cta',
+  'custom_css',
+  'project_pages',
 ] as const
 export type PushSettingKey = (typeof PUSH_SETTING_KEYS)[number]
 

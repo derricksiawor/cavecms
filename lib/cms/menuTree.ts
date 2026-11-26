@@ -35,6 +35,8 @@ export interface MenuNode {
   // undefined for footer columns (no parent href).
   href?: string
   children: MenuLeaf[]
+  /** Header only: show this link in the phone menu, not the desktop bar. */
+  hideOnDesktop?: boolean
 }
 
 let _seq = 0
@@ -66,6 +68,7 @@ export function normalizeFromValue(value: unknown, cfg: MenuConfig): MenuNode[] 
       children,
     }
     if (cfg.parentHrefKey) node.href = String(raw[cfg.parentHrefKey] ?? '')
+    if (cfg.parentHrefKey && raw['hideOnDesktop'] === true) node.hideOnDesktop = true
     return node
   })
 }
@@ -77,6 +80,7 @@ export function denormalizeToValue(
   return nodes.map((n) => {
     const out: Record<string, unknown> = { __id: n.id, label: n.label }
     if (cfg.parentHrefKey) out[cfg.parentHrefKey] = n.href ?? ''
+    if (cfg.parentHrefKey && n.hideOnDesktop) out['hideOnDesktop'] = true
     out[cfg.childrenKey] = n.children.map((c) => ({
       __id: c.id,
       [cfg.childLabelKey]: c.label,

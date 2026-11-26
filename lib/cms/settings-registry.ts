@@ -8,6 +8,7 @@ import { MOBILE_CTA_ICONS } from '@/lib/cms/mobileCtaIcons'
 import { AI_MODEL_IDS } from '@/lib/cms/aiModelIds'
 import { encryptedSecretSchema } from '@/lib/security/secretCipher'
 import { HEX_COLOR_RE } from '@/lib/cms/designTokens'
+import { isSafeSiteCss, SITE_CSS_MAX } from '@/lib/cms/customCss'
 import { isFontKeySlug, TYPOGRAPHY_ROLES_DEFAULT } from '@/lib/typography/catalog'
 import { CUSTOM_FONT_KEY_RE, CUSTOM_FONT_FILE_RE } from '@/lib/typography/customFonts'
 import { GOOGLE_FONT_KEY_RE, GOOGLE_FONT_FILE_RE } from '@/lib/typography/googleFontKeys'
@@ -63,6 +64,9 @@ const siteLink = z
     if (/^tel:[+\d\s\-()]+$/i.test(u)) return true
     return false
   }, 'must_be_valid_link')
+
+// For buttons that must go somewhere: an empty link would just reload the page.
+const requiredSiteLink = siteLink.refine((u) => u !== '', 'Add where this button goes')
 
 const contactInfo = z.object({
   // Phone allows digits, +, spaces, dashes, parens, and dots — the
@@ -206,7 +210,8 @@ const footer = z.object({
   // Default 48 reproduces the historic hard-coded `h-12`; `.default()`
   // back-fills on read for installs whose stored footer JSON predates
   // this field — no migration needed.
-  logoMaxHeight: z.number().int().min(24).max(96).default(48),
+  // Up to 160px: the centred layout carries a large stacked logo.
+  logoMaxHeight: z.number().int().min(24).max(160).default(48),
   // Newsletter card on/off. Default true preserves the historic
   // always-rendered card (`.default()` back-fills on read for stored
   // rows that predate the field — no migration). When false the whole
@@ -240,6 +245,22 @@ const footer = z.object({
     .array(z.object({ text: z.string().max(60), href: siteLink }))
     .max(4)
     .optional(),
+  // ─── Centred layout (optional) ───
+  // 'columns' (default) = brand block + newsletter + link columns.
+  // 'centered' = one centred stack: logo, buttons, social icons, the link
+  // columns flattened into a single row, legal links, copyright.
+  layout: z.enum(['columns', 'centered']).optional(),
+  // Pill buttons under the logo in the centred layout (e.g. Call, WhatsApp).
+  buttons: z
+    .array(z.object({ label: z.string().min(1).max(60), href: requiredSiteLink, style: z.enum(['solid', 'outline']) }))
+    .max(3)
+    .optional(),
+  // Show the Social profiles (social_links) as round icons.
+  showSocial: z.boolean().optional(),
+  // 'line' draws thin outline icons where one is bundled; the rest keep their brand icon.
+  socialIconStyle: z.enum(['brand', 'line']).optional(),
+  // false drops "All rights reserved." after the copyright line.
+  allRightsReserved: z.boolean().optional(),
 })
 
 // Public site header theme. Mirrors the luxury section palette in
@@ -438,6 +459,9 @@ const siteHeader = z.object({
           // '' allowed (siteLink permits empty) → a parent with children and
           // an empty href is a dropdown-only toggle on the public header.
           href: siteLink,
+          // Phone-menu-only item (e.g. "Contact" when the desktop bar
+          // already shows a contact button).
+          hideOnDesktop: z.boolean().optional(),
           // One level of submenu only — a child has no `children`, so the
           // tree can never exceed depth 1. Optional → stored flat menus parse
           // unchanged (settings JSON is validated on read; no migration).
@@ -452,7 +476,7 @@ const siteHeader = z.object({
             .optional(),
         }),
       )
-      .max(6),
+      .max(8),
   ),
   // Single primary call-to-action button. Either field empty → the
   // public renderer hides the button entirely.
@@ -478,6 +502,26 @@ const siteHeader = z.object({
   // links, so hover previews the active treatment.
   navColor: optionalHexColor,
   navActiveColor: optionalHexColor,
+  // Round icon buttons beside the call-to-action (call, WhatsApp, email).
+  // hideOnPhone drops one from the narrow bar to keep the logo room.
+  iconLinks: z
+    .array(
+      z.object({
+        icon: z.enum(['phone', 'whatsapp', 'email']),
+        href: requiredSiteLink,
+        label: z.string().min(1).max(60),
+        // Hover tooltip; the label above is used when empty.
+        tooltip: z.string().max(80).optional(),
+        hideOnPhone: z.boolean().optional(),
+      }),
+    )
+    .max(3)
+    .optional(),
+  // Phone menu: 'drawer' slides a side panel in; 'fullscreen' fills the
+  // screen with large centred links.
+  mobileMenuStyle: z.enum(['drawer', 'fullscreen']).optional(),
+  // Optional different button for the phone menu (falls back to primaryCta).
+  mobileMenuCta: ctaRef.nullable().optional(),
 })
 
 // ───────────────────────── Security ─────────────────────────
@@ -754,6 +798,31 @@ const mobileCtaButton = z.object({
   text: z.string().max(40),
   href: siteLink,
   icon: z.enum(MOBILE_CTA_ICONS),
+  // Split style: show this button as a round icon (call, WhatsApp) rather
+  // than a labelled pill. Icon buttons also float on desktop when enabled.
+  iconOnly: z.boolean().optional(),
+  // Name read out for the floating desktop copy of an icon button; the
+  // text above is used when empty.
+  floatingLabel: z.string().max(60).optional(),
+})
+
+// ─────────────────────── Custom CSS ───────────────────────
+// Site-wide stylesheet (Settings → Custom CSS). Validated by
+// isSafeSiteCss at the write boundary AND again at render.
+const customCss = z.object({
+  css: z
+    .string()
+    .max(SITE_CSS_MAX)
+    .refine((v) => isSafeSiteCss(v), 'unsafe_css: no </style>, @import, scripts or off-site url()'),
+})
+
+// ─────────────────────── Project pages ───────────────────────
+// The extras a project page adds around its own content. Each defaults
+// to shown; a site whose design leaves them out turns them off here.
+const projectPages = z.object({
+  similarRail: z.boolean().default(true),
+  stickyHeader: z.boolean().default(true),
+  whatsappBubble: z.boolean().default(true),
 })
 
 const mobileCta = z.object({
@@ -763,6 +832,11 @@ const mobileCta = z.object({
   // tab-bar pattern. Anything beyond 4 wouldn't fit even with
   // vertical stacking on a 375px viewport.
   buttons: z.array(mobileCtaButton).max(4),
+  // 'bar' (default) = one light pill split into equal buttons.
+  // 'split' = a dark bar: round icon buttons, then a labelled pill.
+  style: z.enum(['bar', 'split']).optional(),
+  // Also float the icon-only buttons at the bottom right on wider screens.
+  desktopFloating: z.boolean().optional(),
 })
 
 const organizationJsonLd = z.object({
@@ -1720,6 +1794,14 @@ export const registry = {
     default: { enabled: false, region: 'com', authMode: 'webform' } satisfies z.infer<typeof integrationsZohoCrm>,
   },
   // ─── Mobile CTA bar ───
+  custom_css: {
+    schema: customCss,
+    default: { css: '' } satisfies z.infer<typeof customCss>,
+  },
+  project_pages: {
+    schema: projectPages,
+    default: { similarRail: true, stickyHeader: true, whatsappBubble: true } satisfies z.infer<typeof projectPages>,
+  },
   mobile_cta: {
     schema: mobileCta,
     default: { enabled: false, buttons: [] } satisfies z.infer<typeof mobileCta>,

@@ -9,6 +9,46 @@ import {
 } from 'lucide-react'
 import { getSetting } from '@/lib/cms/getSettings'
 import { MOBILE_CTA_ICONS } from '@/lib/cms/mobileCtaIcons'
+import { LINE_ICON_PATHS } from '@/lib/cms/lineIcons'
+
+// Icon-only buttons draw the shared thin line icons where one exists.
+const LINE_FOR: Partial<Record<(typeof MOBILE_CTA_ICONS)[number], string>> = {
+  Phone: LINE_ICON_PATHS.phone,
+  MessageCircle: LINE_ICON_PATHS.whatsapp,
+  Mail: LINE_ICON_PATHS.email,
+}
+
+function ButtonLink({
+  href,
+  label,
+  className,
+  children,
+}: {
+  href: string
+  label: string
+  className: string
+  children: React.ReactNode
+}) {
+  const isExternal = /^https?:\/\//i.test(href)
+  if (/^(tel|mailto):/i.test(href) || isExternal) {
+    return (
+      <a
+        href={href}
+        aria-label={label}
+        className={className}
+        target={isExternal ? '_blank' : undefined}
+        rel={isExternal ? 'noopener noreferrer' : undefined}
+      >
+        {children}
+      </a>
+    )
+  }
+  return (
+    <Link href={href} aria-label={label} className={className}>
+      {children}
+    </Link>
+  )
+}
 
 // Sticky bottom CTA bar — public pages, < md viewports only. Renders
 // 1 or 2 operator-configured buttons. Server component; reads
@@ -42,6 +82,71 @@ export async function MobileCtaBar() {
 
   const cfg = await getSetting('mobile_cta')
   if (!cfg.enabled || cfg.buttons.length === 0) return null
+
+  if (cfg.style === 'split') {
+    const icon = (b: (typeof cfg.buttons)[number], size: number) => {
+      const path = LINE_FOR[b.icon]
+      if (path) {
+        return (
+          <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d={path} />
+          </svg>
+        )
+      }
+      const Icon = ICON_MAP[b.icon] ?? ArrowRight
+      return <Icon style={{ width: size, height: size }} strokeWidth={1.7} aria-hidden="true" />
+    }
+    const iconButtons = cfg.buttons.filter((b) => b.iconOnly)
+    const pills = cfg.buttons.filter((b) => !b.iconOnly)
+    return (
+      <>
+        <nav
+          aria-label="Contact"
+          className="cms-cta-bar fixed bottom-3 left-2.5 right-2.5 z-[45] flex gap-2 rounded-full border border-[rgba(245,242,236,.18)] bg-[rgba(23,25,30,.95)] p-[7px] shadow-[0_10px_30px_rgba(0,0,0,.35)] min-[701px]:hidden"
+          style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
+        >
+          {iconButtons.map((b, i) => (
+            <ButtonLink
+              key={`i${i}`}
+              href={b.href}
+              label={b.text}
+              className="cms-cta-bar-icon inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[rgba(245,242,236,.55)] text-ivory"
+            >
+              {icon(b, 21)}
+            </ButtonLink>
+          ))}
+          {pills.map((b, i) => (
+            <ButtonLink
+              key={`p${i}`}
+              href={b.href}
+              label={b.text}
+              className="cms-cta-bar-pill inline-flex min-h-14 min-w-0 flex-1 items-center justify-center rounded-full bg-ivory px-2.5 text-center text-[13px] font-medium uppercase tracking-[0.14em] text-obsidian"
+            >
+              {b.text}
+            </ButtonLink>
+          ))}
+        </nav>
+        {cfg.desktopFloating && iconButtons.length > 0 && (
+          <div aria-label="Instant contact" role="region" className="cms-cta-float fixed bottom-7 right-6 z-[35] flex flex-col gap-3 max-[701px]:hidden">
+            {iconButtons.map((b, i) => (
+              <ButtonLink
+                key={i}
+                href={b.href}
+                label={b.floatingLabel || b.text}
+                className={`cms-cta-float-button flex h-[62px] w-[62px] items-center justify-center rounded-full shadow-[0_8px_28px_rgba(0,0,0,.3)] ${
+                  i === 0
+                    ? 'border-[1.5px] border-[rgba(245,242,236,.6)] bg-obsidian text-ivory'
+                    : 'bg-ivory text-obsidian'
+                }`}
+              >
+                {icon(b, 26)}
+              </ButtonLink>
+            ))}
+          </div>
+        )}
+      </>
+    )
+  }
 
   return (
     // Pill container: fixed at the bottom, inset 16px from every edge

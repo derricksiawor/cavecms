@@ -52,7 +52,7 @@ export type SectionBackground =
 // globals.css). Editorial sections breathe — the luxury default for
 // new sections is 'lg' or 'xl'; cinematic hero treatments use '2xl'.
 export type SectionPadding = 'none' | 'sm' | 'md' | 'lg' | 'xl' | '2xl'
-export type SectionColumnsCount = 1 | 2 | 3 | 4
+export type SectionColumnsCount = 1 | 2 | 3 | 4 | 5 | 6
 
 // Single source of truth for the section column-count cap. Used by
 // the Zod literal union below, the EditableSection toolbar's
@@ -60,7 +60,8 @@ export type SectionColumnsCount = 1 | 2 | 3 | 4
 // renderer's meta.columns clamp. Bumping this requires updating the
 // Zod union AND adding a SECTION_COLUMNS_CLASS entry — both live in
 // this file so drift is mechanical, not silent.
-export const MAX_SECTION_COLUMNS: SectionColumnsCount = 4
+// 6 lets one grid hold a six-card set (it reflows 3 → 2 → 1 as a unit).
+export const MAX_SECTION_COLUMNS: SectionColumnsCount = 6
 
 // Clamp an arbitrary integer to the valid section columns range.
 // Used by the renderer to derive the grid template from the actual
@@ -69,7 +70,7 @@ export const MAX_SECTION_COLUMNS: SectionColumnsCount = 4
 // add-column / delete-column gestures don't desync the grid.
 //
 // Math.round handles floats; the bounds check clamps to [1, MAX].
-// The narrow at the bottom is safe because rounded n in {1,2,3,4}
+// The narrow at the bottom is safe because rounded n in {1..6}
 // maps to the literal-union type one-to-one.
 export function clampColumnsCount(n: number): SectionColumnsCount {
   const rounded = Math.round(n)
@@ -103,6 +104,8 @@ export interface VisibilityMeta {
 // back-compat field-shape lookup; only `htmlId` is persisted to meta.
 export interface IdentityMeta {
   htmlId?: string
+  /** Space-separated CSS class names, the hook Settings → Custom CSS targets. */
+  cssClass?: string
   label?: string
   visibility?: VisibilityMeta
 }
@@ -345,7 +348,9 @@ export type SectionKenBurns =
 // zooming IN, the incoming photo fades in while zooming OUT, both dipping
 // through a black base. 'crossfade' is the same counter-zoom without the black
 // dip; 'fade' is a plain opacity cross-fade with no scale.
-export type SectionSlideTransition = 'through-black' | 'crossfade' | 'fade'
+// 'drift' is a CSS-only cinematic cycle: each photo fades in, holds, and
+// fades out while slowly zooming, the next overlapping it (no timer JS).
+export type SectionSlideTransition = 'through-black' | 'crossfade' | 'fade' | 'drift'
 
 export interface SectionMeta extends SpacingMeta, IdentityMeta, DecorationMeta, ShapeDividerMeta {
   columns: SectionColumnsCount
@@ -364,6 +369,16 @@ export interface SectionMeta extends SpacingMeta, IdentityMeta, DecorationMeta, 
    *  behind the section. When 2+ slides are present they OVERRIDE the single
    *  `backgroundImage`. Capped at 8 for bounded preload + DOM cost. */
   backgroundSlides?: SectionBackgroundImage[]
+  /** Optional phone versions of the slides (≤700px wide), matched by
+   *  position: slide 1 here replaces slide 1 above on phones, and so on.
+   *  Slides past the end of this list keep their desktop photo. */
+  backgroundSlidesMobile?: SectionBackgroundImage[]
+  /** Show a pause / play button over the slideshow (WCAG 2.2.2 — moving
+   *  content that runs longer than 5 seconds should be pausable). */
+  slidePauseControl?: boolean
+  /** Button wording, e.g. "Pause film" / "Play film". */
+  slidePauseLabel?: string
+  slidePlayLabel?: string
   /** Ken Burns ambient motion on the background photo / each slide. */
   kenBurns?: SectionKenBurns
   /** Transition between background slides (slideshow only). */
@@ -476,6 +491,7 @@ export interface ColumnMeta extends SpacingMeta, IdentityMeta, DecorationMeta {
 // (IDENTITY_TEXT_KEYS in EditDrawer.tsx).
 export interface WidgetMeta extends SpacingMeta {
   htmlId?: string
+  cssClass?: string
   visibility?: VisibilityMeta
   /** Entrance-animation timing (E16) — applied to the block's MotionTarget
    *  reveal via the MotionTiming context. ms. */
@@ -698,6 +714,7 @@ const VALID_SLIDE_TRANSITIONS: ReadonlySet<SectionSlideTransition> = new Set([
   'through-black',
   'crossfade',
   'fade',
+  'drift',
 ])
 // Bounded slide count keeps preload + DOM cost O(small) no matter how many
 // photos an operator pastes — the slideshow lazy-loads all but the first.
@@ -773,6 +790,16 @@ function readHtmlId(v: unknown): string | undefined {
   return HTML_ID_RE.test(v) ? v : undefined
 }
 
+// CSS classes (Elementor "CSS Classes" parity): up to 8 space-separated
+// class names, each letter-leading and selector-safe, so Settings → Custom
+// CSS can target a block without escaping. Whitespace is collapsed.
+export const CSS_CLASS_LIST_RE = /^[a-zA-Z][a-zA-Z0-9_-]{0,39}(?: [a-zA-Z][a-zA-Z0-9_-]{0,39}){0,7}$/
+function readCssClass(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined
+  const t = v.trim().replace(/\s+/g, ' ')
+  return t && CSS_CLASS_LIST_RE.test(t) ? t : undefined
+}
+
 // Operator-set label. Trimmed; capped at 64 chars. Empty trimmed
 // value is treated as unset so an operator who clears the field
 // in the drawer doesn't leave a stray "" in meta.
@@ -833,6 +860,8 @@ function readIdentityMeta(r: Record<string, unknown>): IdentityMeta {
   const out: IdentityMeta = {}
   const htmlId = readHtmlId(r['htmlId'])
   if (htmlId !== undefined) out.htmlId = htmlId
+  const cssClass = readCssClass(r['cssClass'])
+  if (cssClass !== undefined) out.cssClass = cssClass
   const label = readLabel(r['label'])
   if (label !== undefined) out.label = label
   const visibility = readVisibilityMeta(r['visibility'])
@@ -843,11 +872,14 @@ function readIdentityMeta(r: Record<string, unknown>): IdentityMeta {
 // Widget identity — no `label` field.
 function readWidgetIdentityMeta(r: Record<string, unknown>): {
   htmlId?: string
+  cssClass?: string
   visibility?: VisibilityMeta
 } {
-  const out: { htmlId?: string; visibility?: VisibilityMeta } = {}
+  const out: { htmlId?: string; cssClass?: string; visibility?: VisibilityMeta } = {}
   const htmlId = readHtmlId(r['htmlId'])
   if (htmlId !== undefined) out.htmlId = htmlId
+  const cssClass = readCssClass(r['cssClass'])
+  if (cssClass !== undefined) out.cssClass = cssClass
   const visibility = readVisibilityMeta(r['visibility'])
   if (visibility !== undefined) out.visibility = visibility
   return out
@@ -889,7 +921,7 @@ export function parseSectionMeta(raw: unknown): SectionMeta {
   const bgColor = r['backgroundColor']
   return {
     columns:
-      cols === 1 || cols === 2 || cols === 3 || cols === 4
+      cols === 1 || cols === 2 || cols === 3 || cols === 4 || cols === 5 || cols === 6
         ? cols
         : DEFAULT_SECTION_META.columns,
     background:
@@ -915,6 +947,16 @@ export function parseSectionMeta(raw: unknown): SectionMeta {
     ...(typeof r['slideTransition'] === 'string' &&
     VALID_SLIDE_TRANSITIONS.has(r['slideTransition'] as SectionSlideTransition)
       ? { slideTransition: r['slideTransition'] as SectionSlideTransition }
+      : {}),
+    ...(readSectionBackgroundSlides(r['backgroundSlidesMobile'])
+      ? { backgroundSlidesMobile: readSectionBackgroundSlides(r['backgroundSlidesMobile'])! }
+      : {}),
+    ...(r['slidePauseControl'] === true ? { slidePauseControl: true } : {}),
+    ...(typeof r['slidePauseLabel'] === 'string' && r['slidePauseLabel'].trim()
+      ? { slidePauseLabel: r['slidePauseLabel'].trim().slice(0, 40) }
+      : {}),
+    ...(typeof r['slidePlayLabel'] === 'string' && r['slidePlayLabel'].trim()
+      ? { slidePlayLabel: r['slidePlayLabel'].trim().slice(0, 40) }
       : {}),
     ...(typeof r['slideIntervalMs'] === 'number' &&
     Number.isFinite(r['slideIntervalMs'])
@@ -1151,6 +1193,8 @@ export const SECTION_COLUMNS_CLASS: Record<SectionColumnsCount, string> = {
   2: 'grid-cols-1 md:grid-cols-2',
   3: 'grid-cols-1 md:grid-cols-3',
   4: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+  5: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5',
+  6: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
 }
 
 // Human-friendly labels for the EditDrawer style tab (Chunk C).
@@ -1307,8 +1351,16 @@ const LabelSchema = z
   .pipe(z.string().max(64))
   .optional()
 
+// '' is the drawer's "clear the field" gesture; readCssClass drops it.
+const CssClassSchema = z
+  .string()
+  .max(330)
+  .refine((s) => s.trim() === '' || CSS_CLASS_LIST_RE.test(s.trim().replace(/\s+/g, ' ')), 'invalid_css_class')
+  .optional()
+
 const IdentityFields = {
   htmlId: HtmlIdSchema,
+  cssClass: CssClassSchema,
   label: LabelSchema,
   visibility: VisibilitySchema,
 } as const
@@ -1316,6 +1368,7 @@ const IdentityFields = {
 // Widget identity: no `label`.
 const WidgetIdentityFields = {
   htmlId: HtmlIdSchema,
+  cssClass: CssClassSchema,
   visibility: VisibilitySchema,
 } as const
 
@@ -1329,7 +1382,7 @@ const WidgetIdentityFields = {
 // optional (operators set them à-la-carte).
 export const SectionMetaSchema = z
   .object({
-    columns: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    columns: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
     // Both legacy + luxury palette accepted. The picker UI gates new
     // creation to the luxury palette via SECTION_BACKGROUND_LABEL
     // ordering; the write boundary stays permissive so legacy DB rows
@@ -1386,7 +1439,14 @@ export const SectionMetaSchema = z
     kenBurns: z
       .enum(['none', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'zoom-pan'])
       .optional(),
-    slideTransition: z.enum(['through-black', 'crossfade', 'fade']).optional(),
+    slideTransition: z.enum(['through-black', 'crossfade', 'fade', 'drift']).optional(),
+    backgroundSlidesMobile: z
+      .array(z.object({ media_id: z.number().int().positive(), alt: z.string().max(320) }))
+      .max(8)
+      .optional(),
+    slidePauseControl: z.boolean().optional(),
+    slidePauseLabel: z.string().max(40).optional(),
+    slidePlayLabel: z.string().max(40).optional(),
     slideIntervalMs: z.number().int().min(1000).max(30000).optional(),
     backgroundOverlay: z
       .enum(['none', 'darken', 'darken-strong', 'gradient-bottom', 'champagne'])

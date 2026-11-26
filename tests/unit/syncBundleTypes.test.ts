@@ -15,7 +15,7 @@ const minimalManifest = {
 }
 
 describe('bundleTypes', () => {
-  it('exposes exactly the 8 token-writable push setting keys, in order', () => {
+  it('exposes exactly the 10 token-writable push setting keys, in order', () => {
     expect([...PUSH_SETTING_KEYS]).toEqual([
       'contact_info',
       'social_links',
@@ -25,6 +25,8 @@ describe('bundleTypes', () => {
       'organization_json_ld',
       'theme_palette',
       'mobile_cta',
+      'custom_css',
+      'project_pages',
     ])
   })
 

@@ -61,6 +61,41 @@ interface FooterShape {
   ctaTextColor?: string
   ctaHoverFillColor?: string
   ctaHoverTextColor?: string
+  layout?: 'columns' | 'centered'
+  buttons?: Array<{ label: string; href: string; style: 'solid' | 'outline' }>
+  showSocial?: boolean
+  socialIconStyle?: 'brand' | 'line'
+  allRightsReserved?: boolean
+}
+// Social platforms with a bundled official icon (/public/icons/social).
+const SOCIAL_ICONS = new Set([
+  'instagram', 'facebook', 'linkedin', 'twitter', 'youtube', 'tiktok', 'whatsapp', 'github',
+  'dribbble', 'behance', 'pinterest', 'vimeo', 'spotify', 'apple-music', 'soundcloud', 'threads',
+])
+// Platforms that also have a thin outline icon (/public/icons/social-line).
+const LINE_ICONS = new Set(['instagram', 'facebook', 'linkedin', 'youtube', 'tiktok'])
+// Icon key for a profile: from its name ("X (Twitter)" → twitter), else
+// from its address (a custom name on instagram.com → instagram), else a
+// plain globe, so no profile is ever dropped from the row.
+const HOST_ICONS: Array<[RegExp, string]> = [
+  [/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)facebook\.com$|(^|\.)fb\.com$/, 'facebook'],
+  [/(^|\.)linkedin\.com$/, 'linkedin'], [/(^|\.)(x|twitter)\.com$/, 'twitter'],
+  [/(^|\.)youtube\.com$|^youtu\.be$/, 'youtube'], [/(^|\.)tiktok\.com$/, 'tiktok'],
+  [/^wa\.me$|(^|\.)whatsapp\.com$/, 'whatsapp'], [/(^|\.)github\.com$/, 'github'],
+  [/(^|\.)dribbble\.com$/, 'dribbble'], [/(^|\.)behance\.net$/, 'behance'],
+  [/(^|\.)pinterest\.[a-z.]+$/, 'pinterest'], [/(^|\.)vimeo\.com$/, 'vimeo'],
+  [/(^|\.)spotify\.com$/, 'spotify'], [/^music\.apple\.com$/, 'apple-music'],
+  [/(^|\.)soundcloud\.com$/, 'soundcloud'], [/(^|\.)threads\.(net|com)$/, 'threads'],
+]
+const socialKey = (platform: string, url: string) => {
+  const k = platform.trim().toLowerCase().replace(/\s*\(.*\)\s*$/, '').replace(/\s+/g, '-')
+  const named = k === 'x' ? 'twitter' : k
+  if (SOCIAL_ICONS.has(named)) return named
+  let host = ''
+  try {
+    host = new URL(url).hostname.replace(/^www\./, '')
+  } catch {}
+  return HOST_ICONS.find(([re]) => re.test(host))?.[1] ?? 'link'
 }
 const DEFAULT_FOOTER: FooterShape = {
   tagline: '',
@@ -102,7 +137,14 @@ export async function SiteFooter() {
     getSetting('site_header'),
     getSetting('mobile_cta'),
     getSetting('cookie_consent'),
+    getSetting('social_links'),
+    getSetting('site_general'),
   ])
+  const socials =
+    settled[6] && settled[6].status === 'fulfilled'
+      ? settled[6].value
+          .map((s) => ({ key: socialKey(s.platform, s.url), label: s.platform, url: s.url }))
+      : []
   // Cookie-consent reopen link (Feature B) — shown in the legal row when the
   // banner is enabled + showReopenLink. Degrades to hidden on read failure.
   let cookieReopen: { label: string } | null = null
@@ -135,7 +177,10 @@ export async function SiteFooter() {
   if (settled[2].status === 'fulfilled') footer = settled[2].value as FooterShape
   else logDegraded('footer', settled[2].reason)
   if (settled[3].status === 'fulfilled') {
-    headerBrand = settled[3].value.brandText || headerBrand
+    // Screen-reader name for the logo and social links: the header's brand
+    // text, else the site name, never the CMS's own name on a client site.
+    const siteName = settled[7]?.status === 'fulfilled' ? settled[7].value.siteName : ''
+    headerBrand = settled[3].value.brandText || siteName || headerBrand
     headerLogoId = settled[3].value.logo?.media_id ?? null
   } else {
     logDegraded('site_header', settled[3].reason)
@@ -147,9 +192,11 @@ export async function SiteFooter() {
   // matches the footer's background (no body-bg seam below the footer).
   // md:pb-0 disables on desktop where the pill is hidden.
   let mobileCtaOn = false
+  let mobileCtaSplit = false
   if (settled[4].status === 'fulfilled') {
     const cta = settled[4].value
     mobileCtaOn = cta.enabled && cta.buttons.length > 0
+    mobileCtaSplit = cta.style === 'split'
   } else {
     logDegraded('mobile_cta', settled[4].reason)
   }
@@ -192,6 +239,7 @@ export async function SiteFooter() {
     'Quarterly updates on new launches and project milestones. One click to unsubscribe.'
   const newsletterCtaLabel = footer.newsletterCtaLabel || 'Subscribe'
   const copyrightText = (footer.copyright?.trim() || headerBrand).trim()
+  const rightsSuffix = footer.allRightsReserved === false ? '' : '. All rights reserved.'
   const legalLinks = footer.legalLinks ?? []
 
   // Optional colour overrides. The accent tints the column + newsletter
@@ -206,9 +254,126 @@ export async function SiteFooter() {
     hoverText: footer.ctaHoverTextColor,
   })
 
+  if (footer.layout === 'centered') {
+    const navLinks = footer.columns.flatMap((c) => c.links)
+    return (
+      <footer
+        className={`cms-footer cms-footer-centered ${ft.surface}${mobileCtaOn ? (mobileCtaSplit ? ' pb-[calc(84px+env(safe-area-inset-bottom))] min-[701px]:pb-0' : ' pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0') : ''}`}
+      >
+        <div className="mx-auto flex flex-col items-center gap-[26px] px-[5%] pb-[46px] pt-16 text-center">
+          <Link href="/" aria-label={`${headerBrand} — home`} className="cms-footer-logo">
+            {logoSrc ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={logoSrc}
+                alt={logoAlt}
+                style={{ height: `${footer.logoMaxHeight ?? 48}px` }}
+                className={`w-auto max-w-[320px] object-contain ${ft.logoFilter}`}
+              />
+            ) : (
+              <span className="font-serif text-2xl font-bold tracking-tight">{headerBrand}</span>
+            )}
+          </Link>
+          {(footer.buttons?.length ?? 0) > 0 && (
+            <div className="cms-footer-buttons flex flex-wrap justify-center gap-[14px]">
+              {footer.buttons!.map((b) => (
+                <a
+                  key={`${b.label}-${b.href}`}
+                  href={b.href}
+                  target={isLikelyExternal(b.href) ? '_blank' : undefined}
+                  rel={externalRel(b.href, true)}
+                  data-style={b.style}
+                  className={`cms-footer-button inline-flex min-h-[58px] items-center justify-center rounded-full px-[34px] text-center text-[14px] font-medium uppercase tracking-[0.2em] no-underline transition-colors duration-200 ${
+                    b.style === 'solid'
+                      ? 'bg-ivory text-obsidian hover:bg-white'
+                      : 'border-[1.5px] border-current/85 hover:bg-current/10'
+                  }`}
+                >
+                  {b.label}
+                </a>
+              ))}
+            </div>
+          )}
+          {footer.showSocial && socials.length > 0 && (
+            <div className="cms-footer-social flex flex-wrap justify-center gap-3">
+              {socials.map((s) => (
+                <a
+                  key={s.url}
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${headerBrand} on ${s.label}`}
+                  className="flex h-[52px] w-[52px] items-center justify-center rounded-full border-[1.5px] border-current/35 transition-colors hover:bg-current/10"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="block h-[22px] w-[22px] bg-current"
+                    style={(() => {
+                      const icon = `url(/icons/${footer.socialIconStyle === 'line' && LINE_ICONS.has(s.key) ? 'social-line' : 'social'}/${s.key}.svg)`
+                      return { maskImage: icon, WebkitMaskImage: icon, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' }
+                    })()}
+                  />
+                </a>
+              ))}
+            </div>
+          )}
+          {navLinks.length > 0 && (
+            <nav aria-label="Footer" className="cms-footer-nav flex flex-wrap justify-center gap-x-9 gap-y-3">
+              {navLinks.map((l) => (
+                <a
+                  key={`${l.text}-${l.href}`}
+                  href={l.href}
+                  target={isLikelyExternal(l.href) ? '_blank' : undefined}
+                  rel={externalRel(l.href, true)}
+                  className={`inline-block px-1 py-3 text-[13px] font-medium uppercase tracking-[0.24em] no-underline ${ft.strongHover} transition-colors`}
+                >
+                  {l.text}
+                </a>
+              ))}
+            </nav>
+          )}
+          {newsletterEnabled && csrf && (
+            <div className="cms-footer-newsletter w-full max-w-md">
+              <NewsletterForm
+                csrf={csrf}
+                ctaLabel={newsletterCtaLabel}
+                fieldClass={ft.field}
+                ctaClass={`${ft.cta}${ctaOv ? ` ${ctaOv.className}` : ''}`}
+                ctaStyle={ctaOv?.style}
+                noticeClass={ft.muted}
+              />
+            </div>
+          )}
+          {(legalLinks.length > 0 || cookieReopen) && (
+            <nav aria-label="Legal" className="cms-footer-legal flex flex-wrap items-center justify-center gap-2.5 text-[15px]">
+              {legalLinks.map((l, i) => (
+                <span key={`${l.text}-${l.href}`} className="flex items-center gap-2.5">
+                  {i > 0 && <span aria-hidden="true">·</span>}
+                  <Link
+                    href={l.href}
+                    target={isLikelyExternal(l.href) ? '_blank' : undefined}
+                    rel={externalRel(l.href, true)}
+                    className="px-1 py-2.5 underline underline-offset-[5px]"
+                  >
+                    {l.text}
+                  </Link>
+                </span>
+              ))}
+              {cookieReopen && <CookieReopenLink label={cookieReopen.label} className="px-1 py-2.5 underline underline-offset-[5px]" />}
+            </nav>
+          )}
+          <small className={`cms-footer-copyright text-[15px] ${ft.subtle}`}>
+            © {new Date().getFullYear()} {copyrightText}
+            {rightsSuffix}
+          </small>
+        </div>
+      </footer>
+    )
+  }
+
   return (
     <footer
-      className={`${ft.surface}${mobileCtaOn ? ' pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0' : ''}`}
+      className={`${ft.surface}${mobileCtaOn ? (mobileCtaSplit ? ' pb-[calc(84px+env(safe-area-inset-bottom))] min-[701px]:pb-0' : ' pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0') : ''}`}
     >
       {/* 12-col footer: brand block (4), optional newsletter (3), and the
          link columns spread across the rest. The link columns use an
@@ -346,7 +511,7 @@ export async function SiteFooter() {
            md:justify-between brings the desktop split back. */}
         <div className={`max-w-6xl mx-auto flex flex-col items-center text-center md:flex-row md:flex-wrap md:items-center md:justify-between md:text-left gap-3 px-6 py-6 text-xs ${ft.subtle}`}>
           <span>
-            © {new Date().getFullYear()} {copyrightText}. All rights reserved.
+            © {new Date().getFullYear()} {copyrightText}{rightsSuffix}
           </span>
           {(legalLinks.length > 0 || cookieReopen) && (
             <nav aria-label="Legal" className="flex flex-wrap items-center gap-4">

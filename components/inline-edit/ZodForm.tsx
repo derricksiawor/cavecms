@@ -1433,6 +1433,9 @@ function cryptoId(): string {
 // lib/cms/blockMeta.ts so the in-drawer validation hint matches the
 // API write-boundary regex exactly.
 const HTML_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/
+const CSS_CLASS_PATTERN = /^\s*[a-zA-Z][a-zA-Z0-9_-]{0,39}(?:\s+[a-zA-Z][a-zA-Z0-9_-]{0,39}){0,7}\s*$/
+const CSS_CLASS_HELPER =
+  'Use letters, digits, hyphens and underscores, starting with a letter. Up to 8 classes, separated by spaces.'
 const HTML_ID_HELPER =
   'Must start with a letter; letters, digits, hyphens, underscores only.'
 
@@ -1454,6 +1457,16 @@ const CONTAINER_IDENTITY_SHAPES: FieldShape[] = [
     pattern: HTML_ID_PATTERN,
     patternError: HTML_ID_HELPER,
     help: 'Linkable anchor target (e.g. "#" + your-id). Reserved ids (header, footer, nav, main, aside, page, app, root) are rejected.',
+  },
+  {
+    kind: 'string',
+    key: 'cssClass',
+    label: 'CSS classes',
+    maxLength: 330,
+    placeholder: 'e.g. hero-title brand-pill',
+    pattern: CSS_CLASS_PATTERN,
+    patternError: CSS_CLASS_HELPER,
+    help: 'Class names that Settings → Custom CSS can target. Separate several with spaces.',
   },
   {
     kind: 'visibility',
@@ -1589,6 +1602,16 @@ const WIDGET_IDENTITY_SHAPES: FieldShape[] = [
     help: 'Linkable anchor target (e.g. "#" + your-id). Reserved ids (header, footer, nav, main, aside, page, app, root) are rejected.',
   },
   {
+    kind: 'string',
+    key: 'cssClass',
+    label: 'CSS classes',
+    maxLength: 330,
+    placeholder: 'e.g. hero-title brand-pill',
+    pattern: CSS_CLASS_PATTERN,
+    patternError: CSS_CLASS_HELPER,
+    help: 'Class names that Settings → Custom CSS can target. Separate several with spaces.',
+  },
+  {
     kind: 'visibility',
     key: 'visibility',
     label: 'Visibility',
@@ -1673,9 +1696,17 @@ const BASE_SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = {
         { value: 'through-black', label: 'Through black (cinematic)' },
         { value: 'crossfade', label: 'Crossfade (counter-zoom)' },
         { value: 'fade', label: 'Fade (no zoom)' },
+        { value: 'drift', label: 'Slow drift (each photo fades in, holds, then fades out while the next arrives)' },
       ],
-      help: 'How one slide gives way to the next. Through-black: the outgoing photo fades out zooming in while the next fades in zooming out, dipping through black.',
+      help: 'How one slide gives way to the next. Through-black: the outgoing photo fades out zooming in while the next fades in zooming out, dipping through black. Slow drift pairs with Ken Burns "Slow zoom in" for a film-like loop.',
     },
+    {
+      kind: 'media_array', key: 'backgroundSlidesMobile', label: 'Phone versions of the slides (optional)', noCaption: true, maxItems: 8,
+      help: 'Portrait crops shown on phones, paired with the slideshow above by position: the first photo here replaces the first slide on phones, and so on. To keep a slide’s desktop photo on phones, add that same photo here in its place; slides past the end of this list keep their desktop photo.',
+    },
+    { kind: 'boolean', key: 'slidePauseControl', label: 'Show a pause button', help: 'Lets visitors stop the slideshow. Recommended whenever slides keep moving for more than 5 seconds.' },
+    { kind: 'string', key: 'slidePauseLabel', label: 'Pause button wording', maxLength: 40, placeholder: 'Pause' },
+    { kind: 'string', key: 'slidePlayLabel', label: 'Play button wording', maxLength: 40, placeholder: 'Play' },
     { kind: 'number', key: 'slideIntervalMs', label: 'Milliseconds per slide', min: 1000, max: 30000, step: 500, help: 'How long each slide shows before advancing, in milliseconds — 4000 = 4 seconds (Elementor-style). 1000–30000. Only applies with 2+ slides.' },
     {
       kind: 'select', key: 'backgroundOverlay', label: 'Overlay tint',
@@ -2383,6 +2414,100 @@ const BASE_SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = {
     },
   ],
 
+  lx_floor_plans: [
+    { kind: 'string', key: 'name', label: 'Name before each floor title', maxLength: TEXT_MAX.caption, help: 'For example "Sage" gives "Sage · Ground Floor".' },
+    { kind: 'string', key: 'subtitle', label: 'Small line beside the title', maxLength: TEXT_MAX.caption },
+    {
+      kind: 'object_array', key: 'floors', label: 'Floors', addLabel: 'Add floor', itemNoun: 'floor', maxItems: 8,
+      itemFields: [
+        { kind: 'string', key: 'label', label: 'Floor name', maxLength: TEXT_MAX.caption },
+        { kind: 'string', key: 'subtitle', label: 'Line under the tab name', maxLength: TEXT_MAX.caption },
+        { kind: 'string', key: 'summary', label: 'Summary beside the plan', maxLength: TEXT_MAX.body, multiline: true },
+        { kind: 'media', key: 'image', label: 'Plan picture', accept: 'image' },
+        {
+          kind: 'object_array', key: 'rooms', label: 'Rooms', addLabel: 'Add room', itemNoun: 'room', maxItems: 30,
+          itemFields: [
+            { kind: 'string', key: 'name', label: 'Room name', maxLength: TEXT_MAX.caption },
+            { kind: 'number', key: 'x', label: 'Across the plan (%)', min: 0, max: 100, step: 0.1, help: '0 is the left edge, 100 the right.' },
+            { kind: 'number', key: 'y', label: 'Down the plan (%)', min: 0, max: 100, step: 0.1, help: '0 is the top edge, 100 the bottom.' },
+          ],
+        },
+      ],
+    },
+    {
+      kind: 'object_array', key: 'actions', label: 'Buttons under the room list', addLabel: 'Add button', itemNoun: 'button', maxItems: 3,
+      itemFields: [
+        { kind: 'string', key: 'label', label: 'Button text', maxLength: TEXT_MAX.caption },
+        { kind: 'string', key: 'href', label: 'Goes to', maxLength: TEXT_MAX.url, help: '/page, /page#part, https://, mailto: or tel:' },
+        { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'solid', label: 'Filled' }, { value: 'outline', label: 'Outline' }] },
+      ],
+    },
+    { kind: 'string', key: 'enlargeLabel', label: 'Enlarge button text', maxLength: TEXT_MAX.caption },
+    { kind: 'string', key: 'closeLabel', label: 'Close button text', maxLength: TEXT_MAX.caption },
+    { kind: 'string', key: 'dragHint', label: 'Hint shown on phones in the enlarged view', maxLength: TEXT_MAX.caption },
+    { kind: 'string', key: 'tabsLabel', label: 'Name of the floor tabs for screen readers', maxLength: TEXT_MAX.caption },
+  ],
+
+  lx_site_plan: [
+    { kind: 'media', key: 'image', label: 'Aerial picture', accept: 'image' },
+    {
+      kind: 'object_array', key: 'landmarks', label: 'Place labels', addLabel: 'Add place', itemNoun: 'place', maxItems: 12,
+      itemFields: [
+        { kind: 'string', key: 'label', label: 'Label', maxLength: TEXT_MAX.caption },
+        { kind: 'number', key: 'x', label: 'Across (%)', min: 0, max: 100, step: 0.1 },
+        { kind: 'number', key: 'y', label: 'Down (%)', min: 0, max: 100, step: 0.1 },
+        { kind: 'boolean', key: 'hideOnPhone', label: 'Hide on phones' },
+      ],
+    },
+    {
+      kind: 'object_array', key: 'plots', label: 'Plots', addLabel: 'Add plot', itemNoun: 'plot', maxItems: 300,
+      itemFields: [
+        { kind: 'string', key: 'group', label: 'Group letter', maxLength: 4 },
+        { kind: 'number', key: 'x', label: 'Across (%)', min: 0, max: 100, step: 0.1 },
+        { kind: 'number', key: 'y', label: 'Down (%)', min: 0, max: 100, step: 0.1 },
+        { kind: 'string', key: 'title', label: 'Name shown on hover', maxLength: TEXT_MAX.caption },
+      ],
+    },
+    { kind: 'string', key: 'highlight', label: 'Group to highlight', maxLength: 4, help: 'Plots in this group show as large lettered pins; the rest as small dots.' },
+    { kind: 'string', key: 'keyName', label: 'Key: name of the highlighted group', maxLength: TEXT_MAX.caption },
+    { kind: 'string', key: 'keyOthers', label: 'Key: label for the other dots', maxLength: TEXT_MAX.caption },
+  ],
+
+  lx_feature_picker: [
+    {
+      kind: 'object_array', key: 'items', label: 'Items', addLabel: 'Add item', itemNoun: 'item', maxItems: 12,
+      itemFields: [
+        { kind: 'string', key: 'title', label: 'Title', maxLength: TEXT_MAX.caption },
+        { kind: 'string', key: 'body', label: 'Description', maxLength: TEXT_MAX.body, multiline: true },
+        { kind: 'media', key: 'image', label: 'Picture', accept: 'image' },
+      ],
+    },
+    {
+      kind: 'select', key: 'imageSide', label: 'Picture side',
+      options: [
+        { value: 'left', label: 'Picture on the left' },
+        { value: 'right', label: 'Picture on the right' },
+      ],
+    },
+    { kind: 'boolean', key: 'numbered', label: 'Number the items' },
+    {
+      kind: 'select', key: 'change', label: 'Picture change',
+      options: [
+        { value: 'crossfade', label: 'Cross-fade' },
+        { value: 'dip', label: 'Dim, swap and brighten' },
+      ],
+    },
+    { kind: 'color', key: 'tone', label: 'Tone', tokens: ['obsidian', 'ivory'], allowCustom: false },
+    {
+      kind: 'select', key: 'animation', label: 'Animation',
+      options: [
+        { value: 'none', label: 'None (static)' },
+        { value: 'fade-in', label: 'Fade in on scroll' },
+        { value: 'slide-up', label: 'Slide up on scroll' },
+      ],
+    },
+  ],
+
   lx_hotspot: [
     { kind: 'media', key: 'image', label: 'Image', accept: 'image' },
     {
@@ -2835,6 +2960,7 @@ const BASE_SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = {
           itemFields: [
             { kind: 'string', key: 'label', label: 'Label (shown)', maxLength: 80 },
             { kind: 'string', key: 'value', label: 'Value (submitted)', maxLength: 80, help: 'The id/tag sent on submit + mapped to CRM. Leave blank to use the label.' },
+            { kind: 'string', key: 'reply', label: 'Reply wording (optional)', maxLength: 160, help: 'Used in the success message as {field.reply}, e.g. "call you" for Phone call.' },
           ],
         },
         {
@@ -2862,7 +2988,11 @@ const BASE_SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = {
           ],
           help: 'Maps this field to the lead row’s name/email/phone column.',
         },
-        { kind: 'string', key: 'defaultValue', label: 'Hidden value', maxLength: 200, help: 'For a Hidden field: the fixed value submitted (a CRM tag id, a campaign/source code, a project id). Ignored for visible fields.' },
+        { kind: 'string', key: 'defaultValue', label: 'Hidden value / starting choice', maxLength: 200, help: 'For a Hidden field: the fixed value submitted (a CRM tag id, a campaign/source code, a project id). For a Dropdown: the option value chosen when the form loads.' },
+        { kind: 'boolean', key: 'defaultChecked', label: 'Ticked when the form loads (checkbox)' },
+        { kind: 'string', key: 'validationName', label: 'Name in the missing-details message', maxLength: 60, placeholder: 'email address' },
+        { kind: 'boolean', key: 'countryCode', label: 'Country code picker (phone)', help: 'Adds a country list before the number and guesses the visitor’s country. The number is sent as +233 24 123 4567.' },
+        { kind: 'string_array', key: 'countryCodes', label: 'Countries in the code list (phone)', placeholder: 'GH', maxItems: 80, help: 'Two-letter country codes, in the order shown, e.g. GH, NG, GB. Empty shows every country. The first is used when the visitor’s country is not in the list.' },
       ],
     },
     { kind: 'string', key: 'submitLabel', label: 'Submit button label', maxLength: TEXT_MAX.ctaText },
@@ -2878,7 +3008,18 @@ const BASE_SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = {
     { kind: 'boolean', key: 'submitFullWidth', label: 'Full-width submit button', help: 'Stretch the button across the form instead of the default compact pill.' },
     { kind: 'number', key: 'submitRadius', label: 'Submit corner radius (px)', min: 0, max: 64, step: 1, help: 'Leave blank for a full pill. 0 = square; e.g. 10 = rounded rectangle.' },
     { kind: 'string', key: 'successHeadline', label: 'Success headline', maxLength: TEXT_MAX.title },
-    { kind: 'string', key: 'successBody', label: 'Success message', maxLength: TEXT_MAX.body, multiline: true },
+    { kind: 'string', key: 'successBody', label: 'Success message', maxLength: TEXT_MAX.body, multiline: true, help: 'Quote what was sent with {field_name}, a dropdown choice’s reply wording with {field_name.reply}, and text shown only when a box was ticked with {checkbox_name?text}.' },
+    { kind: 'string', key: 'successEyebrow', label: 'Success small heading (optional)', maxLength: TEXT_MAX.caption },
+    { kind: 'media', key: 'successLogo', label: 'Success logo (optional)', accept: 'image' },
+    {
+      kind: 'object_array', key: 'successActions', label: 'Success buttons (optional)', addLabel: 'Add button', itemNoun: 'button', maxItems: 3,
+      itemFields: [
+        { kind: 'string', key: 'label', label: 'Wording', maxLength: TEXT_MAX.ctaText },
+        { kind: 'string', key: 'href', label: 'Goes to', maxLength: TEXT_MAX.url },
+        { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'solid', label: 'Solid' }, { value: 'outline', label: 'Outline' }] },
+      ],
+    },
+    { kind: 'string', key: 'validationMessage', label: 'Missing-details message (optional)', maxLength: 200, placeholder: 'Please add your {fields}.', help: 'Checks every field before sending and lists what is missing in one line. {fields} becomes, for example, “first name and phone number”.' },
     { kind: 'color', key: 'tone', label: 'Tone', tokens: ['obsidian', 'ivory'], allowCustom: true },
     {
       kind: 'object_array', key: 'actions', label: 'After submit',

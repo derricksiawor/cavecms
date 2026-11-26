@@ -528,8 +528,8 @@ function EditableWidgetSlot({
       pageVersion={versions.pageVersion}
       parentBlockId={parentBlockId}
     >
-      {widgetSpacingStyle || widgetHtmlId ? (
-        <div style={widgetSpacingStyle} id={widgetHtmlId}>
+      {widgetSpacingStyle || widgetHtmlId || parsedWidgetMeta.cssClass ? (
+        <div style={widgetSpacingStyle} id={widgetHtmlId} className={parsedWidgetMeta.cssClass}>
           {node}
         </div>
       ) : (

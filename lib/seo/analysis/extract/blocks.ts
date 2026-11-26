@@ -324,6 +324,29 @@ function mapBlock(
       mediaImage(images, d.frontImage)
       return
     }
+    case 'lx_floor_plans': {
+      for (const f of arr(d.floors)) {
+        const r = asRecord(f)
+        pushParagraphIfText(blocks, str(r.label))
+        pushParagraphIfText(blocks, str(r.summary))
+        mediaImage(images, r.image)
+      }
+      return
+    }
+    case 'lx_site_plan': {
+      mediaImage(images, d.image)
+      pushParagraphIfText(blocks, str(d.keyName))
+      return
+    }
+    case 'lx_feature_picker': {
+      for (const it of arr(d.items)) {
+        const r = asRecord(it)
+        pushParagraphIfText(blocks, str(r.title))
+        pushParagraphIfText(blocks, str(r.body))
+        mediaImage(images, r.image)
+      }
+      return
+    }
     case 'lx_hotspot': {
       mediaImage(images, d.image)
       for (const it of arr(d.markers)) {

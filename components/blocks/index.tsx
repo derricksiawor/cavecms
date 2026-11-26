@@ -40,6 +40,9 @@ import { LxAnimatedHeadline } from './LxAnimatedHeadline/render'
 import { LxCountdown } from './LxCountdown/render'
 import { LxFlipBox } from './LxFlipBox/render'
 import { LxHotspot } from './LxHotspot/render'
+import { LxFeaturePicker } from './LxFeaturePicker/render'
+import { LxFloorPlans } from './LxFloorPlans/render'
+import { LxSitePlan } from './LxSitePlan/render'
 import { LxProgress } from './LxProgress/render'
 import { LxMenuAnchor } from './LxMenuAnchor/render'
 import { LxToc } from './LxToc/render'
@@ -294,8 +297,8 @@ const BLOCK_RENDERERS = defineRenderers({
   lx_icon: ({ data, outerClass }: BlockRendererArgs<BlockData<'lx_icon'>>) => (
     <LxIcon data={data} outerClass={outerClass} />
   ),
-  lx_form: ({ data, csrf, inlineEdit, outerClass, sectionMeta, blockId }: BlockRendererArgs<BlockData<'lx_form'>>) => (
-    <LxForm data={data} csrf={csrf} inlineEdit={inlineEdit} outerClass={outerClass} sectionMeta={sectionMeta} blockId={blockId} />
+  lx_form: ({ data, csrf, media, inlineEdit, outerClass, sectionMeta, blockId }: BlockRendererArgs<BlockData<'lx_form'>>) => (
+    <LxForm data={data} csrf={csrf} media={media} inlineEdit={inlineEdit} outerClass={outerClass} sectionMeta={sectionMeta} blockId={blockId} />
   ),
   lx_figure: ({ data, media, inlineEdit, outerClass }: BlockRendererArgs<BlockData<'lx_figure'>>) => (
     <LxFigure data={data} media={media} inlineEdit={inlineEdit} outerClass={outerClass} />
@@ -385,6 +388,15 @@ const BLOCK_RENDERERS = defineRenderers({
   ),
   lx_flip_box: ({ data, media, outerClass }: BlockRendererArgs<BlockData<'lx_flip_box'>>) => (
     <LxFlipBox data={data} media={media} outerClass={outerClass} />
+  ),
+  lx_feature_picker: ({ data, media, outerClass }: BlockRendererArgs<BlockData<'lx_feature_picker'>>) => (
+    <LxFeaturePicker data={data} media={media} outerClass={outerClass} />
+  ),
+  lx_floor_plans: ({ data, media, outerClass }: BlockRendererArgs<BlockData<'lx_floor_plans'>>) => (
+    <LxFloorPlans data={data} media={media} outerClass={outerClass} />
+  ),
+  lx_site_plan: ({ data, media, outerClass }: BlockRendererArgs<BlockData<'lx_site_plan'>>) => (
+    <LxSitePlan data={data} media={media} outerClass={outerClass} />
   ),
   lx_hotspot: ({ data, media, outerClass }: BlockRendererArgs<BlockData<'lx_hotspot'>>) => (
     <LxHotspot data={data} media={media} outerClass={outerClass} />

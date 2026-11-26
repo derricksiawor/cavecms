@@ -94,6 +94,7 @@ function deriveWidgetMeta(
   outerClass: string
   outerStyle: React.CSSProperties | undefined
   htmlId: string | undefined
+  cssClass: string | undefined
   animationDuration: number | undefined
   animationDelay: number | undefined
   customCss: string
@@ -103,6 +104,7 @@ function deriveWidgetMeta(
     outerClass: clsx(spacingClass(parsed), visibilityClasses(parsed)),
     outerStyle: spacingStyle(parsed),
     htmlId: htmlIdForBlock(parsed),
+    cssClass: parsed.cssClass,
     animationDuration: parsed.animationDuration,
     animationDelay: parsed.animationDelay,
     customCss: buildScopedCss(id, parsed.customCss, parsed.customCssHover),
@@ -112,19 +114,21 @@ function deriveWidgetMeta(
 function WidgetStyleWrap({
   style,
   htmlId,
+  cssClass,
   customCss,
   cssId,
   children,
 }: {
   style: React.CSSProperties | undefined
   htmlId: string | undefined
+  cssClass?: string
   customCss?: string
   cssId?: number
   children: React.ReactNode
 }) {
-  if (!style && !htmlId && !customCss) return <>{children}</>
+  if (!style && !htmlId && !customCss && !cssClass) return <>{children}</>
   return (
-    <div style={style} id={htmlId} className={customCss ? `cms-r-${cssId}` : undefined}>
+    <div style={style} id={htmlId} className={clsx(customCss && `cms-r-${cssId}`, cssClass) || undefined}>
       {customCss && <style dangerouslySetInnerHTML={{ __html: customCss }} />}
       {children}
     </div>
@@ -174,6 +178,7 @@ export function BlockTreeRenderer({
                           <WidgetStyleWrap
                             style={m.outerStyle}
                             htmlId={m.htmlId}
+                            cssClass={m.cssClass}
                             customCss={m.customCss}
                             cssId={w.id}
                           >
@@ -211,6 +216,7 @@ export function BlockTreeRenderer({
               <WidgetStyleWrap
                 style={m.outerStyle}
                 htmlId={m.htmlId}
+                cssClass={m.cssClass}
                 customCss={m.customCss}
                 cssId={entry.node.id}
               >

@@ -39,3 +39,22 @@ import '@fontsource-variable/syne'
 // ── Mono ────────────────────────────────────────────────────────────────
 import '@fontsource-variable/jetbrains-mono'
 import '@fontsource-variable/fira-code'
+
+// True italics. Without these the browser fakes italic by slanting the
+// upright letters (wider, clumsier glyphs). Each @font-face only downloads
+// when a page actually sets italic text in that family.
+import '@fontsource-variable/archivo/wght-italic.css'
+import '@fontsource-variable/cormorant-garamond/wght-italic.css'
+import '@fontsource-variable/dm-sans/wght-italic.css'
+import '@fontsource-variable/eb-garamond/wght-italic.css'
+import '@fontsource-variable/figtree/wght-italic.css'
+import '@fontsource-variable/fraunces/wght-italic.css'
+import '@fontsource-variable/inter/wght-italic.css'
+import '@fontsource-variable/jetbrains-mono/wght-italic.css'
+import '@fontsource-variable/lora/wght-italic.css'
+import '@fontsource-variable/montserrat/wght-italic.css'
+import '@fontsource-variable/playfair-display/wght-italic.css'
+import '@fontsource-variable/plus-jakarta-sans/wght-italic.css'
+import '@fontsource-variable/raleway/wght-italic.css'
+import '@fontsource-variable/source-serif-4/wght-italic.css'
+import '@fontsource-variable/work-sans/wght-italic.css'

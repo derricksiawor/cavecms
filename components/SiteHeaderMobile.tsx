@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Menu, X, ChevronDown } from 'lucide-react'
@@ -50,7 +51,9 @@ export function SiteHeaderMobile({
   ctaOverride,
   navColor,
   navActiveColor,
+  menuStyle = 'drawer',
 }: {
+  menuStyle?: 'drawer' | 'fullscreen'
   navItems: NavItem[]
   cta: Cta | null
   theme: HeaderThemeClasses
@@ -113,6 +116,126 @@ export function SiteHeaderMobile({
       releaseScrollLock()
     }
   }, [open])
+
+  // Full-screen menu: one element that fades in and out as a whole (one
+  // duration, one curve). It stays mounted through the fade-out, then
+  // unmounts; focus moves to its close button on open and back to the
+  // menu button on close.
+  const FADE_MS = 250
+  const [mounted, setMounted] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const openBtnRef = useRef<HTMLButtonElement>(null)
+  const closeBtnRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  // Native modal: the page behind becomes inert and Tab stays in the menu.
+  // Keyed on `open` too: reopening during the close fade (still mounted)
+  // must enter modal mode again.
+  useEffect(() => {
+    const d = dialogRef.current
+    if (open && mounted && d && !d.open) d.showModal()
+  }, [open, mounted])
+  useEffect(() => {
+    if (menuStyle !== 'fullscreen') return
+    if (open) {
+      setMounted(true)
+      const r = requestAnimationFrame(() => requestAnimationFrame(() => setVisible(true)))
+      return () => cancelAnimationFrame(r)
+    }
+    setVisible(false)
+    const t = window.setTimeout(() => setMounted(false), FADE_MS)
+    return () => window.clearTimeout(t)
+  }, [open, menuStyle])
+  useEffect(() => {
+    if (visible) closeBtnRef.current?.focus()
+  }, [visible])
+  const closeFull = () => {
+    // Leave modal mode first so the page is interactive again and focus can
+    // return to the menu button; the panel keeps fading out on top.
+    dialogRef.current?.close()
+    setOpen(false)
+    openBtnRef.current?.focus()
+  }
+
+  if (menuStyle === 'fullscreen') {
+    return (
+      <>
+        <button
+          ref={openBtnRef}
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          aria-expanded={open}
+          className={`cms-menu-open inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors ${theme.hamburger}`}
+        >
+          <Menu size={20} strokeWidth={2} />
+        </button>
+        {/* Rendered at <body> level: a header with backdrop-filter or a
+            transform becomes the containing block for fixed children, which
+            would trap a full-screen menu inside the header strip. */}
+        {mounted && createPortal(
+          <dialog
+            ref={dialogRef}
+            aria-label="Menu"
+            // Escape: run the same fade-out and focus return as the close button.
+            onCancel={(e) => {
+              e.preventDefault()
+              closeFull()
+            }}
+            className={`cms-menu-full fixed inset-0 z-[70] m-0 flex h-full max-h-none w-full max-w-none flex-col items-center justify-center gap-2 overflow-y-auto border-0 p-[30px] backdrop:bg-transparent transition-opacity ease-out motion-reduce:transition-none ${visible ? 'opacity-100' : 'opacity-0'} ${theme.drawer}`}
+            style={{ transitionDuration: `${FADE_MS}ms` }}
+          >
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={closeFull}
+              aria-label="Close menu"
+              className="cms-menu-close absolute right-[18px] top-[18px] inline-flex h-[46px] w-[46px] items-center justify-center rounded-full border-[1.5px] border-current/55 bg-transparent"
+            >
+              <X size={21} strokeWidth={1.6} />
+            </button>
+            {navItems.map((item, i) => {
+              const links = childLinksFor(item, projects)
+              const active = isNavLinkActive(item.href, pathname)
+              return (
+                <div key={`${i}-${item.label}`} className="flex flex-col items-center">
+                  {item.href ? (
+                    <Link
+                      href={item.href}
+                      onClick={closeFull}
+                      aria-current={active ? 'page' : undefined}
+                      className="cms-menu-full-link p-3 text-center font-serif text-[30px] font-medium uppercase leading-[1.2] tracking-[0.16em] no-underline"
+                    >
+                      {item.label}
+                    </Link>
+                  ) : (
+                    <span className="cms-menu-full-link p-3 text-center font-serif text-[30px] font-medium uppercase leading-[1.2] tracking-[0.16em]">{item.label}</span>
+                  )}
+                  {links.map((c) => (
+                    <Link key={c.href} href={c.href} onClick={closeFull} className="cms-menu-full-sublink px-3 py-1.5 font-sans text-[15px] uppercase tracking-[0.16em] opacity-80 no-underline">
+                      {c.label}
+                    </Link>
+                  ))}
+                </div>
+              )
+            })}
+            {cta && (
+              <Link
+                href={cta.href}
+                onClick={closeFull}
+                target={cta.openInNew || isLikelyExternal(cta.href) ? '_blank' : undefined}
+                rel={cta.openInNew || isLikelyExternal(cta.href) ? 'noopener noreferrer' : undefined}
+                className={`cms-menu-full-cta mt-5 inline-flex min-h-[58px] items-center justify-center rounded-full px-[34px] text-[14px] font-medium uppercase tracking-[0.2em] no-underline transition-colors ${theme.drawerCta}${ctaOverride ? ` ${ctaOverride.className}` : ''}`}
+                style={ctaOverride?.style}
+              >
+                {cta.text}
+              </Link>
+            )}
+          </dialog>,
+          document.body,
+        )}
+      </>
+    )
+  }
 
   return (
     <>

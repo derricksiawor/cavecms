@@ -3,6 +3,7 @@ import type { BlockData } from '@/lib/cms/block-registry'
 import type { InlineEditContext } from '@/lib/cms/inlineEditableFields'
 import { adaptToneForSurface, type SectionMeta } from '@/lib/cms/blockMeta'
 import { LxFormClient } from './LxFormClient'
+import type { RenderContext } from '..'
 
 // Composable form (lx_form / E21). Server wrapper resolves the CSRF token +
 // renders the heading/intro; the actual fielded form + submission is the
@@ -10,6 +11,7 @@ import { LxFormClient } from './LxFormClient'
 export function LxForm({
   data,
   csrf,
+  media,
   inlineEdit,
   outerClass,
   sectionMeta,
@@ -17,6 +19,7 @@ export function LxForm({
 }: {
   data: BlockData<'lx_form'>
   csrf?: string
+  media?: RenderContext['media']
   inlineEdit?: InlineEditContext
   outerClass?: string
   sectionMeta?: SectionMeta
@@ -69,6 +72,18 @@ export function LxForm({
               submitRadius={data.submitRadius}
               successHeadline={data.successHeadline}
               successBody={data.successBody}
+              successEyebrow={data.successEyebrow}
+              successLogoSrc={
+                data.successLogo
+                  ? (() => {
+                      const v = media?.get(data.successLogo.media_id)?.variants
+                      return v?.md ?? v?.lg ?? v?.thumb ?? null
+                    })()
+                  : null
+              }
+              successLogoAlt={data.successLogo?.alt}
+              successActions={data.successActions}
+              validationMessage={data.validationMessage}
               formName={data.heading || 'Form'}
               csrf={csrf}
               blockId={blockId}

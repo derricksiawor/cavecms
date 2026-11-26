@@ -124,6 +124,9 @@ export type SeedBlockType =
   | 'lx_countdown'
   | 'lx_flip_box'
   | 'lx_hotspot'
+  | 'lx_feature_picker'
+  | 'lx_floor_plans'
+  | 'lx_site_plan'
   | 'lx_progress'
   | 'lx_menu_anchor'
   | 'lx_toc'
@@ -212,6 +215,9 @@ export const CATEGORY_BY_TYPE: Record<SeedBlockType, BlockCategory> = {
   lx_video: 'media',
   lx_before_after: 'media',
   lx_hotspot: 'media',
+  lx_feature_picker: 'media',
+  lx_floor_plans: 'media',
+  lx_site_plan: 'media',
   lx_marquee: 'media',
   // Layout
   lx_divider: 'layout',
@@ -571,6 +577,30 @@ export const SEED_ENTRIES: readonly SeedEntry[] = [
     icon: Target,
     aliases: ['hotspots', 'image markers', 'pins'],
     keywords: ['interactive image', 'tour', 'annotations'],
+  },
+  {
+    type: 'lx_feature_picker',
+    label: 'Feature picker',
+    description: 'A numbered list beside a large picture that changes with each choice.',
+    icon: Target,
+    aliases: ['amenities', 'image list', 'tabs with image', 'services showcase'],
+    keywords: ['interactive list', 'amenities', 'features', 'picture switcher'],
+  },
+  {
+    type: 'lx_floor_plans',
+    label: 'Floor plans',
+    description: 'A tab per floor, numbered rooms on each plan, a room list and an enlarge view.',
+    icon: Target,
+    aliases: ['floor plan', 'plans', 'layout', 'rooms'],
+    keywords: ['property', 'residence', 'villa', 'apartment', 'floors'],
+  },
+  {
+    type: 'lx_site_plan',
+    label: 'Site plan',
+    description: 'An aerial picture with place labels and a marker on every plot, one group highlighted.',
+    icon: Target,
+    aliases: ['masterplan', 'master plan', 'plot map', 'site map'],
+    keywords: ['property', 'estate', 'plots', 'development', 'pins'],
   },
   {
     type: 'lx_progress',
@@ -1023,6 +1053,38 @@ export const SEED_DATA: Record<SeedBlockType, Record<string, unknown>> = {
   lx_hotspot: {
     image: { media_id: 1, alt: '' },
     markers: [{ x: 50, y: 50, label: 'A point of interest', body: 'Describe what is here.' }],
+  },
+  // lx_floor_plans / lx_site_plan — placeholder media_id=1; the operator
+  // picks the plan and aerial pictures in the drawer.
+  lx_floor_plans: {
+    floors: [
+      {
+        label: 'Ground Floor',
+        subtitle: 'Living and dining',
+        summary: 'One line about this floor.',
+        image: { media_id: 1, alt: '' },
+        rooms: [{ name: 'Living Room', x: 50, y: 50 }],
+      },
+    ],
+  },
+  lx_site_plan: {
+    image: { media_id: 1, alt: '' },
+    landmarks: [{ label: 'Entrance', x: 20, y: 85 }],
+    plots: [
+      { group: 'A', x: 40, y: 40 },
+      { group: 'B', x: 60, y: 50 },
+    ],
+    highlight: 'A',
+    keyName: 'Plot type A',
+    keyOthers: 'Other plots',
+  },
+  // lx_feature_picker — two items minimum, each with an image. Placeholder
+  // media_id=1; the operator picks real images in the drawer.
+  lx_feature_picker: {
+    items: [
+      { title: 'First feature', body: 'One line about it.', image: { media_id: 1, alt: '' } },
+      { title: 'Second feature', body: 'One line about it.', image: { media_id: 1, alt: '' } },
+    ],
   },
   // lx_progress — at least one bar.
   lx_progress: {

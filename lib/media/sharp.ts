@@ -129,11 +129,9 @@ async function emitVariants(
   outPaths: { thumb: string; md: string; lg: string; og: string },
 ): Promise<void> {
   for (const [name, w] of Object.entries(WIDTHS) as Array<[keyof typeof WIDTHS, number]>) {
-    // q88 for hero/cover-sized variants (lg), q82 for thumb/md where the
-    // pixel count is small enough that the operator never perceives the
-    // difference. lg at q82 was the "compressed" tell on premium
-    // templates — q88 adds ~25 % file size, removes the artifact.
-    const quality = name === 'lg' ? 88 : 82
+    // q88 on every WebP size (visually lossless), so a phone that picks
+    // thumb or md gets the same image quality a desktop gets from lg.
+    const quality = 88
     await base
       .clone()
       .resize({ width: w, withoutEnlargement: true })
@@ -153,9 +151,9 @@ async function emitVariants(
  * (route handler) renames the variants from tmpDir → /variants/<uuid>-*
  * atomically before writing the variants JSON to the DB.
  *
- *  - thumb (320w webp q82) — list views, lazy-loaded
- *  - md (768w webp q82) — body images on mobile + small cards
- *  - lg (1600w webp q82) — hero / detail / full-width on desktop
+ *  - thumb (320w webp q88) — list views, lazy-loaded
+ *  - md (768w webp q88) — body images on mobile + small cards
+ *  - lg (2400w webp q88) — hero / detail / full-width on desktop
  *  - og (1200x630 jpg q86, cover) — Open Graph; jpg for cross-platform
  *
  * withMetadata({exif: {}}) clears EXIF (no GPS, no camera info) but

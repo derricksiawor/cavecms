@@ -19,6 +19,8 @@ import { MotionProvider } from '@/components/motion/MotionProvider'
 import { ThirdPartyScripts, ThirdPartyBodyScripts } from '@/components/ThirdPartyScripts'
 import { CookieConsent } from '@/components/consent/CookieConsent'
 import { MobileCtaBar } from '@/components/MobileCtaBar'
+import { isSafeSiteCss, siteCssVersion } from '@/lib/cms/customCss'
+import { env } from '@/lib/env'
 import './globals.css'
 
 // Typography is now operator-configurable (Settings → Typography). The
@@ -171,6 +173,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const typography = await getSetting('typography')
   const fontHref = googleFontsHref(typography)
   const brandCss = brandVarsCss(palette) + typographyVarsCss(typography)
+  // Settings → Custom CSS: public pages only. Never the dashboard, the
+  // install wizard, or the sign-in pages (a stray rule there could lock the
+  // admin out of logging in). Re-checked at render in case a row was
+  // hand-edited.
+  const isDashboard = pathname === '/admin' || pathname.startsWith('/admin/')
+  const loginPath = env.LOGIN_PATH_OVERRIDE || (await getSetting('security_login_path')).path
+  const isSignIn =
+    pathname.startsWith('/auth/') || pathname === `/${loginPath}` || pathname.startsWith(`/${loginPath}/`)
+  const siteCss =
+    isInstallWizard || isDashboard || isSignIn ? '' : (await getSetting('custom_css')).css
+  const safeSiteCss = siteCss && isSafeSiteCss(siteCss) ? siteCss : ''
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -215,6 +228,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: brandCss }}
         />
+        {safeSiteCss && (
+          // Last in <head> so it wins the cascade over globals + brand vars.
+          // A cached file (see app/api/public/site-css) rather than inline CSS,
+          // so its bytes are not repeated in every page and its RSC payload.
+          <link rel="stylesheet" id="cave-custom-css" href={`/api/public/site-css?v=${siteCssVersion(safeSiteCss)}`} />
+        )}
         {/* Third-party analytics / tracking / chat. Every <script>
            carries the request nonce; toggles off emit zero bytes. */}
         <ThirdPartyScripts />

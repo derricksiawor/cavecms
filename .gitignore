@@ -119,6 +119,7 @@ next-env.d.ts
 !/scripts/uploads-backup.sh
 !/scripts/restore-drill.sh
 !/scripts/cron-purge.ts
+!/scripts/regenerate-media-variants.ts
 !/scripts/verify-media-refs.ts
 !/scripts/migrate-projects-to-blocks.ts
 !/scripts/update-fingerprint.ts

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { HeaderThemeClasses, ChromeOverrideProps } from '@/lib/cms/headerTheme'
-import type { NavItem } from '@/lib/cms/navTypes'
+import type { HeaderIconLink, NavItem } from '@/lib/cms/navTypes'
+import { LINE_ICON_PATHS } from '@/lib/cms/lineIcons'
 import { isLikelyExternal } from '@/lib/url/external'
 import { SiteHeaderMobile } from './SiteHeaderMobile'
 import { SiteHeaderNav } from './SiteHeaderNav'
@@ -33,6 +34,8 @@ interface Project {
 export interface SiteHeaderBarBodyProps {
   theme: HeaderThemeClasses
   brandText: string
+  /** Screen-reader name of the logo link, e.g. "Chrome Realty — home". */
+  homeLabel?: string
   logoSrc: string | null
   logoAlt: string
   logoMaxHeight: number
@@ -47,11 +50,17 @@ export interface SiteHeaderBarBodyProps {
   ctaOverride: ChromeOverrideProps | null
   navColor?: string | null
   navActiveColor?: string | null
+  iconLinks?: HeaderIconLink[]
+  mobileMenuStyle?: 'drawer' | 'fullscreen'
+  mobileMenuCta?: Cta | null
 }
+
+const ICON_PATHS: Record<HeaderIconLink['icon'], string> = LINE_ICON_PATHS
 
 export function SiteHeaderBarBody({
   theme,
   brandText,
+  homeLabel,
   logoSrc,
   logoAlt,
   logoMaxHeight,
@@ -64,16 +73,19 @@ export function SiteHeaderBarBody({
   ctaOverride,
   navColor,
   navActiveColor,
+  iconLinks = [],
+  mobileMenuStyle = 'drawer',
+  mobileMenuCta = null,
 }: SiteHeaderBarBodyProps) {
   const hasCta = cta !== null && cta.text.trim() !== '' && cta.href.trim() !== ''
   const overlayActive = Boolean(overlayLogoSrc && showOverlayLogo)
 
   return (
-    <div className="flex items-center gap-4 px-6 py-4 sm:px-8 lg:px-12">
+    <div className="cms-header-bar flex items-center gap-4 px-6 py-4 sm:px-8 lg:px-12">
       <Link
         href="/"
-        aria-label={brandText || 'Home'}
-        className={`group flex items-center gap-3 ${theme.brand}`}
+        aria-label={homeLabel || brandText || 'Home'}
+        className={`cms-header-brand group flex items-center gap-3 ${theme.brand}`}
       >
         {logoSrc || overlayLogoSrc ? (
           <>
@@ -83,10 +95,12 @@ export function SiteHeaderBarBody({
                 src={logoSrc}
                 alt={logoAlt}
                 style={{ height: `${logoMaxHeight}px` }}
-                className={`w-auto max-w-[280px] object-contain${overlayActive ? ' hidden' : ''}`}
+                // One image when both logos are the same file, so its height
+                // animates on scroll instead of swapping between two images.
+                className={`w-auto max-w-[280px] object-contain${overlayActive && overlayLogoSrc !== logoSrc ? ' hidden' : ''}`}
               />
             )}
-            {overlayLogoSrc && (
+            {overlayLogoSrc && overlayLogoSrc !== logoSrc && (
               // Hidden only when the main logo exists to take over — if the
               // operator uploaded ONLY the overlay logo, it stays visible in
               // the solid state too (a blank brand area is never acceptable).
@@ -120,22 +134,44 @@ export function SiteHeaderBarBody({
         navActiveColor={navActiveColor ?? undefined}
       />
 
+      {iconLinks.length > 0 && (
+        <div className="cms-header-icons ml-auto flex items-center gap-3 lg:ml-6">
+          {iconLinks.map((l, i) => (
+            <a
+              key={i}
+              href={l.href}
+              aria-label={l.label}
+              title={l.tooltip || l.label}
+              data-icon={l.icon}
+              target={isLikelyExternal(l.href) ? '_blank' : undefined}
+              rel={isLikelyExternal(l.href) ? 'noopener noreferrer' : undefined}
+              className={`cms-header-icon inline-flex h-[46px] w-[46px] items-center justify-center rounded-full border-[1.5px] border-current/55 transition-colors hover:bg-current/10 ${theme.brand}${l.hideOnPhone ? ' max-[701px]:hidden' : ''}`}
+            >
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <path d={ICON_PATHS[l.icon]} />
+              </svg>
+            </a>
+          ))}
+        </div>
+      )}
+
       {hasCta && (
         <Link
           href={cta.href}
           target={cta.openInNew || isLikelyExternal(cta.href) ? '_blank' : undefined}
           rel={cta.openInNew || isLikelyExternal(cta.href) ? 'noopener noreferrer' : undefined}
-          className={`ml-auto hidden w-fit items-center gap-2 rounded-full px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.22em] transition-all sm:inline-flex lg:ml-6 ${theme.cta}${ctaOverride ? ` ${ctaOverride.className}` : ''}`}
+          className={`cms-header-cta ${iconLinks.length ? 'ml-3' : 'ml-auto lg:ml-6'} hidden w-fit items-center gap-2 rounded-full px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.22em] transition-all sm:inline-flex ${theme.cta}${ctaOverride ? ` ${ctaOverride.className}` : ''}`}
           style={ctaOverride?.style}
         >
           {cta.text}
         </Link>
       )}
 
-      <div className="ml-auto lg:hidden">
+      <div className={`cms-header-mobile ${iconLinks.length ? '' : 'ml-auto '}lg:hidden`}>
         <SiteHeaderMobile
           navItems={navItems}
-          cta={hasCta ? cta : null}
+          cta={mobileMenuCta && mobileMenuCta.text.trim() && mobileMenuCta.href.trim() ? mobileMenuCta : hasCta ? cta : null}
+          menuStyle={mobileMenuStyle}
           theme={theme}
           projects={projects}
           ctaOverride={ctaOverride}

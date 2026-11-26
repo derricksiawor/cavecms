@@ -31,7 +31,7 @@ export function getCapabilities() {
       summary:
         'A block-based, WordPress-shaped CMS. Public pages, blog posts, and portfolio projects are each a tree of content blocks. Site-wide branding, theme colors, navigation, SEO, and contact info are operator settings.',
       contentModel:
-        'Every page/post/project body is a tree EXACTLY 3 levels deep: SECTION (full-width band — background token, padding, optional background image, 1–4 columns) → COLUMN (1–12 grid width) → WIDGET (one of ~47 block types). Build/modify with `edit_page` (one batched transaction with temp-id refs to wire parents) or per-block tools. Read with `get_page` (flat list of blocks with id, parent_id, position, kind, block_type, data, meta, version — rebuild the tree from parent_id).',
+        'Every page/post/project body is a tree EXACTLY 3 levels deep: SECTION (full-width band — background token, padding, optional background image, 1–6 columns) → COLUMN (1–12 grid width) → WIDGET (one of ~47 block types). Build/modify with `edit_page` (one batched transaction with temp-id refs to wire parents) or per-block tools. Read with `get_page` (flat list of blocks with id, parent_id, position, kind, block_type, data, meta, version — rebuild the tree from parent_id).',
       optimisticLocking:
         'Blocks + pages carry a `version`. Single-block writes REQUIRE the expected version; edit_page accepts an optional pageVersion (omit = last-write-wins) + optional per-op expectedVersion. Settings writes REQUIRE {key, value, version}. A mismatch → 409 stale. Read the current version first (get_page / get_settings).',
     },
@@ -67,7 +67,7 @@ export function getCapabilities() {
     ],
 
     blockModel: {
-      kinds: ['section (container, 1–4 columns)', 'column (1–12 grid width)', 'widget (content)'],
+      kinds: ['section (container, 1–6 columns)', 'column (1–12 grid width)', 'widget (content)'],
       fields: {
         data: 'JSON content — widgets only (heading text, image ref, …); containers are {}',
         meta: 'JSON presentation — all kinds (section bg/padding/columns/bgImage, column width/align, widget spacing, htmlId)',
@@ -80,7 +80,7 @@ export function getCapabilities() {
       blockTypeFamilies: {
         textHeadings: ['lx_eyebrow', 'lx_heading', 'lx_text', 'lx_quote', 'lx_animated_headline'],
         actionsNav: ['lx_action', 'lx_cta_banner', 'lx_menu_anchor', 'lx_toc', 'lx_share', 'lx_social_icons'],
-        media: ['lx_icon', 'lx_figure', 'lx_gallery', 'lx_image_pair', 'lx_cover_image', 'lx_video', 'lx_carousel', 'lx_before_after', 'lx_hotspot', 'lx_marquee'],
+        media: ['lx_icon', 'lx_figure', 'lx_gallery', 'lx_image_pair', 'lx_cover_image', 'lx_video', 'lx_carousel', 'lx_before_after', 'lx_hotspot', 'lx_feature_picker', 'lx_floor_plans', 'lx_site_plan', 'lx_marquee'],
         layout: ['lx_divider', 'lx_space'],
         dataFeatures: ['lx_stat', 'lx_icon_list', 'lx_icon_box', 'lx_pricing_table', 'lx_pricing_list', 'lx_comparison_table', 'lx_progress', 'lx_progress_tracker', 'lx_timeline', 'lx_countdown', 'lx_flip_box', 'lx_tabs', 'lx_accordion'],
         socialProof: ['lx_testimonial', 'lx_testimonial_carousel', 'lx_reviews', 'lx_star_rating'],
@@ -92,7 +92,7 @@ export function getCapabilities() {
 
     sectionAndColumnMeta: {
       section: {
-        columns: '1–4 (set meta.columns AND create that many COLUMN children)',
+        columns: '1–6 (set meta.columns AND create that many COLUMN children)',
         background: ['cream', 'near-black', 'copper-tint', 'obsidian', 'ivory', 'champagne', 'bone', 'charcoal'],
         backgroundColor: 'ANY exact hex (#RGB or #RRGGBB) — overrides the named token so you can match a brand background precisely. Dark hex backgrounds auto-flip text to light (see autoTone).',
         backgroundGradient: "Structured gradient that OVERRIDES the token + hex bg: { kind:'linear'|'radial', angle:0–360 (linear), stops:[{ color:'#hex', position?:0–100 }] } (2–6 stops). Safe (hex stops + bounded angle, never raw CSS). Rendered as background-image.",
@@ -101,8 +101,10 @@ export function getCapabilities() {
         backgroundImage: '{ media_id, alt } — full-bleed section image',
         backgroundSlides: "[{ media_id, alt }, …] (max 8) — an ANIMATED background slideshow. 2+ slides cross-fade automatically; OVERRIDES backgroundImage. Pair with slideTransition + slideIntervalMs + kenBurns. Only the first slide loads upfront (rest lazy); the loop pauses off-screen + respects reduced-motion. Perfect for a hero that cycles property/portfolio photos.",
         kenBurns: "['none','zoom-in','zoom-out','pan-left','pan-right','zoom-pan'] — slow continuous camera drift on the background photo / each slide. Reduced-motion safe.",
-        slideTransition: "['through-black'(default, cinematic: outgoing fades out zooming IN while incoming fades in zooming OUT, dipping through black),'crossfade'(counter-zoom, no black dip),'fade'(plain opacity)] — slideshow only.",
+        slideTransition: "['through-black'(default, cinematic: outgoing fades out zooming IN while incoming fades in zooming OUT, dipping through black),'crossfade'(counter-zoom, no black dip),'fade'(plain opacity),'drift'(CSS-only film loop: each photo fades in, holds, fades out while slowly zooming; pair with kenBurns 'zoom-in')] — slideshow only.",
         slideIntervalMs: '1000–30000 — MILLISECONDS each slide shows before advancing, Elementor-style (4000 = 4 seconds). Slideshow only. Default 6000.',
+        backgroundSlidesMobile: "[{ media_id, alt }, …] (max 8) — phone versions (≤700px) of backgroundSlides, matched by position; a slide with no phone version keeps its desktop photo. slideTransition 'drift' = CSS-only film loop: each photo fades in, holds, fades out while slowly zooming as the next overlaps (pair with kenBurns 'zoom-in').",
+        slidePauseControl: "true → a pause/play button over the slideshow (WCAG 2.2.2). slidePauseLabel / slidePlayLabel set its wording, e.g. 'Pause film' / 'Play film'.",
         backgroundOverlay: ['none', 'darken', 'darken-strong', 'gradient-bottom', 'champagne'],
         backgroundFit: ['cover', 'contain', 'fill', 'none', 'scale-down'],
         backgroundPosition: "object-position for the cover image/video: 'center'|'top'|'bottom'|'left'|'right'|'top left'|… (which part stays in frame when cropped).",
@@ -111,6 +113,7 @@ export function getCapabilities() {
         shapeDividers: "Top/bottom SVG separators: shapeTop/shapeBottom ['wave'|'tilt'|'curve'|'triangle'|'mountains'|'split'] + shapeTop/BottomColor (#hex) + shapeTop/BottomHeight (px) + shapeTop/BottomFlip (bool).",
         minHeight: ['none', 'sm', 'md', 'lg', 'xl', 'screen'],
         htmlId: 'optional anchor id (unique per page)',
+        cssClass: 'optional space-separated CSS class names (sections, columns, widgets) — the hook Settings → Custom CSS (settings key custom_css: { css }) targets for brand-exact styling.',
         '+ shared decoration': 'see decorationControls below (border, box-shadow, sticky, scroll motion, hover, custom CSS) — applies to BOTH sections and columns.',
       },
       column: {

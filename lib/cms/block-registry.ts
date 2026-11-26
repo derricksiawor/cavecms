@@ -278,7 +278,7 @@ export const contactFormCrmDestinationsSchema = z
 const formSelectOption = z
   .union([
     safeText(80),
-    z.object({ label: safeText(80), value: safeText(80).optional() }),
+    z.object({ label: safeText(80), value: safeText(80).optional(), reply: safeText(160).optional() }),
   ])
   .transform((o) =>
     typeof o === 'string'
@@ -286,6 +286,8 @@ const formSelectOption = z
       : {
           label: o.label,
           value: o.value && o.value.length > 0 ? o.value : o.label,
+          // Words the success message uses for this choice ({field.reply}).
+          ...(o.reply ? { reply: o.reply } : {}),
         },
   )
 
@@ -539,7 +541,19 @@ export const blockSchemas = {
           // For a `hidden` field: the fixed value submitted with the form (a
           // CRM tag id, a campaign/source code, a project id). Never shown to
           // the visitor; flows into the lead + CRM map like any other field.
+          // For a `select`: the option chosen when the form loads.
           defaultValue: safeText(200).optional(),
+          // Checkbox: ticked when the form loads.
+          defaultChecked: z.boolean().optional(),
+          // Phone (`tel`): add a country-code picker before the number. It
+          // guesses the visitor's country; the number is submitted as
+          // "+233 24 123 4567". `countryCodes` limits and orders the list
+          // (ISO codes, e.g. ['GH','NG','GB']); empty = every supported one.
+          countryCode: z.boolean().optional(),
+          // How the missing-details message names this field ("email
+          // address"); defaults to the label in lower case.
+          validationName: safeText(60).optional(),
+          countryCodes: z.array(z.string().regex(/^[A-Z]{2}$/)).max(80).optional(),
         }),
       )
       .min(1)
@@ -582,8 +596,27 @@ export const blockSchemas = {
     submitFullWidth: z.boolean().default(false),
     // Corner radius in px (0 = square). Unset = the default full pill.
     submitRadius: z.number().int().min(0).max(64).optional(),
+    // Success copy may quote what was sent: {field_name} is the answer,
+    // {field_name.reply} a dropdown choice's reply wording, and
+    // {checkbox_name?text} prints text only when that box was ticked.
     successHeadline: safeText(TEXT_MAX.title).optional(),
     successBody: safeText(TEXT_MAX.body).optional(),
+    successEyebrow: safeText(TEXT_MAX.caption).optional(),
+    successLogo: MediaRef.optional(),
+    successActions: z
+      .array(
+        z.object({
+          label: safeRequiredText(1, TEXT_MAX.ctaText),
+          href: safeCtaHref(TEXT_MAX.url),
+          style: z.enum(['solid', 'outline']).default('solid'),
+        }),
+      )
+      .max(3)
+      .optional(),
+    // Optional own check before sending: lists every missing or invalid
+    // field in one line, e.g. "Please add your {fields}." → "Please add
+    // your first name and phone number." Unset = the browser's checks.
+    validationMessage: safeText(200).optional(),
     tone: colorTokenOrHex(BLOCK_TONE_ENUMS.lx_text).default('obsidian'),
     // After-submit pipeline (see formAction above). Empty for legacy lx_form
     // instances; default [] keeps them parsing unchanged.
@@ -1412,6 +1445,105 @@ export const blockSchemas = {
     height: z.enum(['sm', 'md', 'lg']).default('md'),
     tone: colorTokenOrHex(BLOCK_TONE_ENUMS.lx_flip_box).default('obsidian'),
     animation: z.enum(['none', 'fade-in']).default('none'),
+  }),
+
+  // Feature picker — a numbered list beside a large picture; choosing an
+  // item cross-fades the picture to that item's image (an amenities or
+  // services showcase). 2–12 items, each with its own image.
+  lx_feature_picker: z.object({
+    items: z
+      .array(
+        z.object({
+          title: safeRequiredText(1, TEXT_MAX.caption),
+          body: safeText(TEXT_MAX.body).optional(),
+          image: MediaRef,
+        }),
+      )
+      .min(2)
+      .max(12),
+    imageSide: z.enum(['left', 'right']).default('left'),
+    numbered: z.boolean().default(true),
+    // How the picture changes: cross-fade, or dim, swap and brighten.
+    change: z.enum(['crossfade', 'dip']).default('crossfade'),
+    tone: colorTokenOrHex(BLOCK_TONE_ENUMS.lx_feature_picker).default('obsidian'),
+    animation: z.enum(['none', 'fade-in', 'slide-up']).default('none'),
+  }),
+
+  // Floor plans — one tab per floor; each floor's plan carries numbered room
+  // markers (x/y percent) that light up with the matching row of a room
+  // list beside it, an Enlarge view, and up to three buttons under the list.
+  lx_floor_plans: z.object({
+    // Shown before the floor name in the sheet title, e.g. "Sage" gives "Sage · Ground Floor".
+    name: safeText(TEXT_MAX.caption).optional(),
+    // Small line on the right of the sheet title, e.g. "Residence A · The Mulberry".
+    subtitle: safeText(TEXT_MAX.caption).optional(),
+    floors: z
+      .array(
+        z.object({
+          label: safeRequiredText(1, TEXT_MAX.caption),
+          subtitle: safeText(TEXT_MAX.caption).optional(),
+          summary: safeText(TEXT_MAX.body).optional(),
+          image: MediaRef,
+          rooms: z
+            .array(
+              z.object({
+                name: safeRequiredText(1, TEXT_MAX.caption),
+                x: z.number().min(0).max(100),
+                y: z.number().min(0).max(100),
+              }),
+            )
+            .max(30)
+            .default([]),
+        }),
+      )
+      .min(1)
+      .max(8),
+    actions: z
+      .array(
+        z.object({
+          label: safeRequiredText(1, TEXT_MAX.caption),
+          href: safeCtaHref(TEXT_MAX.url),
+          style: z.enum(['solid', 'outline']).default('solid'),
+        }),
+      )
+      .max(3)
+      .default([]),
+    enlargeLabel: safeText(TEXT_MAX.caption).default('Enlarge Plan'),
+    closeLabel: safeText(TEXT_MAX.caption).default('Close'),
+    dragHint: safeText(TEXT_MAX.caption).default('Drag to move around the plan.'),
+    tabsLabel: safeText(TEXT_MAX.caption).default('Choose a floor'),
+  }),
+
+  // Site plan — an aerial picture with place labels and a marker for every
+  // plot. Plots of the chosen group show as large lettered pins with a slow
+  // pulse; the rest as small dots. A key sits in the bottom corner.
+  lx_site_plan: z.object({
+    image: MediaRef,
+    landmarks: z
+      .array(
+        z.object({
+          label: safeRequiredText(1, TEXT_MAX.caption),
+          x: z.number().min(0).max(100),
+          y: z.number().min(0).max(100),
+          hideOnPhone: z.boolean().default(false),
+        }),
+      )
+      .max(12)
+      .default([]),
+    plots: z
+      .array(
+        z.object({
+          group: safeRequiredText(1, 4),
+          x: z.number().min(0).max(100),
+          y: z.number().min(0).max(100),
+          title: safeText(TEXT_MAX.caption).optional(),
+        }),
+      )
+      .max(300)
+      .default([]),
+    highlight: safeText(4).optional(),
+    keyName: safeText(TEXT_MAX.caption).optional(),
+    keyOthers: safeText(TEXT_MAX.caption).optional(),
   }),
 
   // Image hotspots (Elementor: Hotspot). Markers positioned by x/y

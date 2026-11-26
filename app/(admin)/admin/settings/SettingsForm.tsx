@@ -178,10 +178,14 @@ interface MobileCtaButton {
   text: string
   href: string
   icon: (typeof MOBILE_CTA_ICONS)[number]
+  iconOnly?: boolean
+  floatingLabel?: string
 }
 interface MobileCtaValue {
   enabled: boolean
   buttons: MobileCtaButton[]
+  style?: 'bar' | 'split'
+  desktopFloating?: boolean
 }
 
 function MobileCtaCard({
@@ -237,6 +241,24 @@ function MobileCtaCard({
           checked={value.enabled}
           onChange={(v) => patch({ ...value, enabled: v })}
         />
+        <label className="block">
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-warm-stone">Bar style</span>
+          <select
+            className="mt-1.5 w-full rounded-xl border border-warm-stone/25 bg-cream-50/80 px-4 py-3 text-sm text-near-black"
+            value={value.style ?? 'bar'}
+            onChange={(e) => patch({ ...value, style: e.target.value as 'bar' | 'split' })}
+          >
+            <option value="bar">Light pill, equal buttons (default)</option>
+            <option value="split">Dark bar: round icon buttons, then a labelled button</option>
+          </select>
+        </label>
+        {value.style === 'split' && (
+          <Switch
+            label="Also float the round icon buttons at the bottom right on wider screens"
+            checked={value.desktopFloating === true}
+            onChange={(v) => patch({ ...value, desktopFloating: v })}
+          />
+        )}
         <div className="space-y-3">
           {value.buttons.map((b, i) => (
             <div key={i} className="rounded-xl bg-cream-100/40 p-4 space-y-3">
@@ -250,6 +272,21 @@ function MobileCtaCard({
                   onChange={(e) => updateButton(i, { ...b, text: e.target.value })}
                 />
               </label>
+              {value.style === 'split' && (
+                <Switch
+                  label="Round icon only (the label is read by screen readers)"
+                  checked={b.iconOnly === true}
+                  onChange={(v) => updateButton(i, { ...b, iconOnly: v })}
+                />
+              )}
+              {value.style === 'split' && value.desktopFloating && b.iconOnly && (
+                <label className="block">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-warm-stone">Name read out for the desktop floating button (optional)</span>
+                  <Input className="mt-1.5" value={b.floatingLabel ?? ''} maxLength={60} placeholder={b.text}
+                    onChange={(e) => updateButton(i, { ...b, floatingLabel: e.target.value || undefined })}
+                  />
+                </label>
+              )}
               <label className="block">
                 <span className="block text-[11px] font-semibold uppercase tracking-[0.18em] text-warm-stone">Goes to</span>
                 <Input className="mt-1.5" value={b.href} maxLength={500} placeholder="tel:+1…, https://wa.me/…, mailto:…, or /contact"

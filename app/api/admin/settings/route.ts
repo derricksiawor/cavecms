@@ -244,6 +244,12 @@ const TOKEN_WRITABLE_SETTINGS = new Set<string>([
   // per-recipient tokens / hijack the canonical host. siteUrl changes stay
   // interactive-admin + reauth only.
   'mobile_cta',
+  // Site-wide stylesheet — presentational branding. isSafeSiteCss blocks
+  // tag breakout, @import and off-site url(), so a token can restyle the
+  // site but cannot load remote resources or exfiltrate form values.
+  'custom_css',
+  // Which extras show on project pages — presentational only.
+  'project_pages',
   // ─── SEO suite (programmatic SEO is a first-class use case) ───
   // An AI agent / automation can manage title templates, social/schema
   // defaults, sitemap config, verification codes, IndexNow, the analysis

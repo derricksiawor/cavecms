@@ -196,6 +196,7 @@ export default async function ProjectPage({
 
   // Contact info for the WhatsApp click-to-chat bubble.
   const contactInfo = await getSetting('contact_info')
+  const extras = await getSetting('project_pages')
 
   if (pageRow) {
     // CMS block-tree render. Same wiring as renderCmsPage in
@@ -290,7 +291,10 @@ export default async function ProjectPage({
             pricing: pricingData ?? null,
           }}
         >
-          <h1 className="sr-only">{hydratedProject.project.name}</h1>
+          {/* Only when the page's own blocks carry no h1, so a page has one. */}
+          {!blocks.some((b) => b.blockType === 'lx_heading' && (b.data as { level?: string }).level === 'h1') && (
+            <h1 className="sr-only">{hydratedProject.project.name}</h1>
+          )}
           <script
             type="application/ld+json"
             dangerouslySetInnerHTML={{ __html: safeJsonForScript(ld) }}
@@ -315,17 +319,21 @@ export default async function ProjectPage({
            positioning the legacy render used; lifted out so the
            CMS-tree branch and the legacy branch share one
            bottom-of-page experience. */}
-        <SimilarProjectsRailSection
-          projectId={hydratedProject.project.id}
-          projectStatus={hydratedProject.project.status}
-          projectLocation={hydratedProject.project.location}
-        />
+        {extras.similarRail && (
+          <SimilarProjectsRailSection
+            projectId={hydratedProject.project.id}
+            projectStatus={hydratedProject.project.status}
+            projectLocation={hydratedProject.project.location}
+          />
+        )}
 
-        <StickyHeader
-          projectName={hydratedProject.project.name}
-          projectStatus={hydratedProject.project.status}
-        />
-        {contactInfo.phone && (
+        {extras.stickyHeader && (
+          <StickyHeader
+            projectName={hydratedProject.project.name}
+            projectStatus={hydratedProject.project.status}
+          />
+        )}
+        {extras.whatsappBubble && contactInfo.phone && (
           <WhatsAppBubble
             phone={contactInfo.phone}
             projectName={hydratedProject.project.name}
@@ -432,17 +440,21 @@ export default async function ProjectPage({
         </div>
       ))}
 
-      <SimilarProjectsRailSection
-        projectId={hydratedProject.project.id}
-        projectStatus={hydratedProject.project.status}
-        projectLocation={hydratedProject.project.location}
-      />
+      {extras.similarRail && (
+        <SimilarProjectsRailSection
+          projectId={hydratedProject.project.id}
+          projectStatus={hydratedProject.project.status}
+          projectLocation={hydratedProject.project.location}
+        />
+      )}
 
-      <StickyHeader
-        projectName={hydratedProject.project.name}
-        projectStatus={hydratedProject.project.status}
-      />
-      {contactInfo.phone && (
+      {extras.stickyHeader && (
+        <StickyHeader
+          projectName={hydratedProject.project.name}
+          projectStatus={hydratedProject.project.status}
+        />
+      )}
+      {extras.whatsappBubble && contactInfo.phone && (
         <WhatsAppBubble
           phone={contactInfo.phone}
           projectName={hydratedProject.project.name}

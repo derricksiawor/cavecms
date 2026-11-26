@@ -32,11 +32,11 @@ export const FONT_CATALOG = {
   outfit: { family: 'Outfit', axis: 'wght@400;500;600;700;800', kind: 'sans', stack: `'Outfit', ${SANS_FB}` },
   figtree: { family: 'Figtree', axis: 'wght@400;500;600;700;800', kind: 'sans', stack: `'Figtree', ${SANS_FB}` },
   // ── serif / display ──
-  'playfair-display': { family: 'Playfair Display', axis: 'wght@400;500;600;700;800', kind: 'display', stack: `'Playfair Display', ${SERIF_FB}` },
-  fraunces: { family: 'Fraunces', axis: 'opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700', kind: 'display', stack: `'Fraunces', ${SERIF_FB}` },
-  lora: { family: 'Lora', axis: 'wght@400;500;600;700', kind: 'serif', stack: `'Lora', ${SERIF_FB}` },
-  'cormorant-garamond': { family: 'Cormorant Garamond', axis: 'wght@400;500;600;700', kind: 'serif', stack: `'Cormorant Garamond', ${SERIF_FB}` },
-  'eb-garamond': { family: 'EB Garamond', axis: 'wght@400;500;600;700', kind: 'serif', stack: `'EB Garamond', ${SERIF_FB}` },
+  'playfair-display': { family: 'Playfair Display', axis: 'ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700;1,800', kind: 'display', stack: `'Playfair Display', ${SERIF_FB}` },
+  fraunces: { family: 'Fraunces', axis: 'ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,500;1,9..144,600;1,9..144,700', kind: 'display', stack: `'Fraunces', ${SERIF_FB}` },
+  lora: { family: 'Lora', axis: 'ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700', kind: 'serif', stack: `'Lora', ${SERIF_FB}` },
+  'cormorant-garamond': { family: 'Cormorant Garamond', axis: 'ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700', kind: 'serif', stack: `'Cormorant Garamond', ${SERIF_FB}` },
+  'eb-garamond': { family: 'EB Garamond', axis: 'ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700', kind: 'serif', stack: `'EB Garamond', ${SERIF_FB}` },
   marcellus: { family: 'Marcellus', axis: 'wght@400', kind: 'display', stack: `'Marcellus', ${SERIF_FB}` },
   // ── mono ──
   'jetbrains-mono': { family: 'JetBrains Mono', axis: 'wght@400;500;700', kind: 'mono', stack: `'JetBrains Mono', ${MONO_FB}` },

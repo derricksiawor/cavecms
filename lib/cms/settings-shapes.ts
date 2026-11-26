@@ -6,6 +6,22 @@
 import type { FieldShape } from '@/components/inline-edit/ZodForm'
 
 export const SETTINGS_SHAPES: Record<string, FieldShape[]> = {
+  project_pages: [
+    { kind: 'boolean', key: 'similarRail', label: 'Show other projects at the bottom', defaultValue: true },
+    { kind: 'boolean', key: 'stickyHeader', label: 'Show the project name bar while scrolling', defaultValue: true },
+    { kind: 'boolean', key: 'whatsappBubble', label: 'Show the WhatsApp bubble', defaultValue: true, help: 'Needs a phone number under Contact information.' },
+  ],
+  custom_css: [
+    {
+      kind: 'string',
+      key: 'css',
+      label: 'Custom CSS',
+      multiline: true,
+      maxLength: 100000,
+      placeholder: '.hero-title { letter-spacing: .2em; }\n@media (max-width: 700px) { .hero-title { font-size: 46px; } }',
+      help: 'A full stylesheet for the public site: selectors, media queries and keyframes all work. Give blocks a class under Advanced → CSS classes, then target it here. Links inside url() must point at this site, for example /uploads/….',
+    },
+  ],
   contact_info: [
     {
       kind: 'string',
@@ -130,10 +146,51 @@ export const SETTINGS_SHAPES: Record<string, FieldShape[]> = {
       label: 'Footer logo height',
       logoKey: 'logo',
       min: 24,
-      max: 96,
+      max: 160,
       fallback: 48,
       help: 'How tall the footer logo appears. If you haven’t uploaded a separate footer logo, this still sets the height of the header logo shown here.',
     },
+    {
+      kind: 'select',
+      key: 'layout',
+      label: 'Footer layout',
+      options: [
+        { value: 'columns', label: 'Columns (default)' },
+        { value: 'centered', label: 'Centred: logo, buttons, social icons, one row of links' },
+      ],
+    },
+    {
+      kind: 'object_array',
+      key: 'buttons',
+      label: 'Buttons (centred layout)',
+      addLabel: 'Add button',
+      itemNoun: 'button',
+      maxItems: 3,
+      itemFields: [
+        { kind: 'string', key: 'label', label: 'Wording', maxLength: 60, placeholder: 'Call +233 55 11 999 77' },
+        { kind: 'string', key: 'href', label: 'Goes to', maxLength: 500, placeholder: 'tel:+233… or https://wa.me/…' },
+        {
+          kind: 'select',
+          key: 'style',
+          label: 'Style',
+          options: [
+            { value: 'solid', label: 'Solid' },
+            { value: 'outline', label: 'Outline' },
+          ],
+        },
+      ],
+    },
+    { kind: 'boolean', key: 'showSocial', label: 'Show social icons', help: 'Uses the profiles under Social profiles.' },
+    {
+      kind: 'select',
+      key: 'socialIconStyle',
+      label: 'Social icon style',
+      options: [
+        { value: 'brand', label: 'Brand logos (default)' },
+        { value: 'line', label: 'Thin outline (Instagram, Facebook, LinkedIn, YouTube, TikTok)' },
+      ],
+    },
+    { kind: 'boolean', key: 'allRightsReserved', label: 'Add “All rights reserved.” after the copyright', defaultValue: true },
     {
       kind: 'boolean',
       key: 'newsletterEnabled',
@@ -310,7 +367,7 @@ export const SETTINGS_SHAPES: Record<string, FieldShape[]> = {
       childrenKey: 'children',
       childLabelKey: 'label',
       childHrefKey: 'href',
-      maxItems: 6,
+      maxItems: 8,
       maxChildren: 12,
       parentNoun: 'link',
       childNoun: 'sub-link',
@@ -380,6 +437,45 @@ export const SETTINGS_SHAPES: Record<string, FieldShape[]> = {
       allowCustom: true,
       allowAlpha: false,
       help: 'Colour of the link for the page the visitor is on — also used as the hover colour of the other links.',
+    },
+    {
+      kind: 'object_array',
+      key: 'iconLinks',
+      label: 'Icon buttons (optional)',
+      addLabel: 'Add icon button',
+      itemNoun: 'icon button',
+      maxItems: 3,
+      help: 'Round buttons beside the main button, for example call and WhatsApp.',
+      itemFields: [
+        {
+          kind: 'select',
+          key: 'icon',
+          label: 'Icon',
+          options: [
+            { value: 'phone', label: 'Phone' },
+            { value: 'whatsapp', label: 'WhatsApp' },
+            { value: 'email', label: 'Email' },
+          ],
+        },
+        { kind: 'string', key: 'href', label: 'Goes to', maxLength: 500, placeholder: 'tel:+233… or https://wa.me/233…' },
+        { kind: 'string', key: 'label', label: 'Name for screen readers', maxLength: 60, placeholder: 'Call us' },
+        { kind: 'string', key: 'tooltip', label: 'Tooltip on hover (optional)', maxLength: 80, placeholder: 'Call +233 55 11 999 77' },
+        { kind: 'boolean', key: 'hideOnPhone', label: 'Hide on phones' },
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'mobileMenuStyle',
+      label: 'Phone menu style',
+      options: [
+        { value: 'drawer', label: 'Side panel (default)' },
+        { value: 'fullscreen', label: 'Full screen, large centred links' },
+      ],
+    },
+    {
+      kind: 'cta',
+      key: 'mobileMenuCta',
+      label: 'Phone menu button (optional)',
     },
   ],
 
@@ -585,6 +681,10 @@ export const SETTINGS_HELP: Record<string, string> = {
     "Your footer's tagline and the link columns that show up at the bottom of every page.",
   organization_json_ld:
     'Background info Google reads to understand your brand. Filling this in unlocks richer search result cards.',
+  project_pages:
+    'What each project page shows around its own content: other projects at the bottom, a name bar while scrolling, and a WhatsApp bubble.',
+  custom_css:
+    'Extra styling for the public site, for matching a brand design exactly. Applies to every public page; the dashboard and the sign-in pages are unaffected.',
   site_header:
     'The top of every public page — your logo, the main navigation links, and any call-to-action buttons.',
   updates:
@@ -605,6 +705,8 @@ export const SETTINGS_HELP: Record<string, string> = {
 // PATCH so the server still sees the array shape the Zod schema
 // expects.
 export const SETTINGS_ROOT_KIND: Record<string, 'object' | 'array'> = {
+  custom_css: 'object',
+  project_pages: 'object',
   contact_info: 'object',
   social_links: 'array',
   default_seo: 'object',
@@ -619,6 +721,8 @@ export const SETTINGS_ROOT_KIND: Record<string, 'object' | 'array'> = {
 }
 
 export const SETTINGS_LABELS: Record<string, string> = {
+  custom_css: 'Custom CSS',
+  project_pages: 'Project pages',
   contact_info: 'Contact information',
   social_links: 'Social profiles',
   default_seo: 'Default search-engine details',

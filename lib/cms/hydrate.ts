@@ -496,6 +496,9 @@ export async function hydratePage(
       // Without this the slideshow resolves to empty and never shows.
       const slides = mm['backgroundSlides']
       if (Array.isArray(slides)) slides.forEach(addMediaRef)
+      // Phone versions of the slides, matched by position.
+      const phoneSlides = mm['backgroundSlidesMobile']
+      if (Array.isArray(phoneSlides)) phoneSlides.forEach(addMediaRef)
       // Background-video poster shares the same media-ref shape.
       addMediaRef(mm['backgroundVideoPoster'])
     }

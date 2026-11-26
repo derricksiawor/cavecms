@@ -184,8 +184,13 @@ export async function SiteHeader() {
 
   // Shared bar-content props — identical for both modes so the two
   // headers can never drift (the bar body is one component).
+  // Screen-reader name of the logo link: "<brand> — home".
+  const siteName = await getSetting('site_general')
+    .then((g) => g.siteName)
+    .catch(() => '')
   const barProps = {
     brandText: header.brandText,
+    homeLabel: `${header.brandText || siteName || 'Home'}${header.brandText || siteName ? ' — home' : ''}`,
     logoSrc,
     logoAlt,
     logoMaxHeight: header.logoMaxHeight ?? 40,
@@ -196,6 +201,9 @@ export async function SiteHeader() {
     ctaOverride: ctaOv,
     navColor,
     navActiveColor,
+    iconLinks: header.iconLinks ?? [],
+    mobileMenuStyle: header.mobileMenuStyle ?? 'drawer',
+    mobileMenuCta: header.mobileMenuCta ?? null,
   }
 
   // Overlay mode: transparent bar floating over the first section,

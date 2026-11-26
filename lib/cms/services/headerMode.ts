@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { getSetting } from '@/lib/cms/getSettings'
+import { resolveSegments } from '@/lib/blog/resolveSegments'
 import { isSectionSurfaceDark } from '@/lib/cms/blockMeta'
 
 // Per-page header-mode resolution for the overlay header (0.3.9 follow-up).
@@ -63,6 +64,21 @@ async function findPageForPath(pathname: string): Promise<PageProbeRow | null> {
       LIMIT 1
     `)) as unknown as [PageProbeRow[]]
     return rows[0] ?? null
+  }
+  // Project page: /<projects segment>/<slug> renders the page row that
+  // shares the project's slug (app/projects/[slug]), so that row's header
+  // mode applies there, not only at its own /<slug> address.
+  const proj = pathname.match(/^\/([^/]+)\/([^/]+)$/)
+  if (proj?.[1] && proj[2]) {
+    const { projects } = await resolveSegments()
+    if (proj[1] === projects || proj[1] === 'projects') {
+      const [rows] = (await db.execute(sql`
+        SELECT id, header_mode FROM pages
+        WHERE slug = ${decodeURIComponent(proj[2])} AND kind = 'page' AND is_home = 0 AND deleted_at IS NULL
+        LIMIT 1
+      `)) as unknown as [PageProbeRow[]]
+      if (rows[0]) return rows[0]
+    }
   }
   // Everything else: the STORED-generated canonical url_path ('/' for the
   // home row, '/<slug>' otherwise) — one indexed lookup covers home,
