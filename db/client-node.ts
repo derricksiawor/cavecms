@@ -59,6 +59,22 @@ if (!globalThis.__cavecmsMysqlPoolInit) {
     const raw = conn as unknown as {
       query: (sql: string, cb: (err: Error | null) => void) => void
     }
+    // Pin the session clock to UTC. The pool writes and reads JS Dates as
+    // UTC (`timezone: '+00:00'` above), but NOW() / CURRENT_TIMESTAMP follow
+    // the server's own zone. On a host whose MariaDB runs in local time
+    // (cPanel shared hosts in EST, for one), every "created_at > NOW() -
+    // INTERVAL ..." window was off by the zone offset, which kept login
+    // failures counting hours past their window. Separate statement so a
+    // host without max_statement_time still gets the UTC clock.
+    raw.query(`SET SESSION time_zone = '+00:00'`, (err) => {
+      if (!err) return
+      console.error(JSON.stringify({
+        level: 'error',
+        msg: 'mysql_set_time_zone_failed',
+        err: err.message,
+        note: 'NOW() runs in the server zone on this connection while stored times are UTC.',
+      }))
+    })
     raw.query(
       `SET SESSION max_statement_time = ${env.DB_STATEMENT_TIMEOUT_MS / 1000}`,
       (err) => {
