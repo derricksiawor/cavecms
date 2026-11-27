@@ -40,12 +40,17 @@ interface Lead {
   status: string
   project_slug: string | null
   project_name: string | null
+  form_name: string | null
+  cta_label: string | null
+  page_path: string | null
   created_at: string
 }
 
 interface ListResponse {
   items: Lead[]
   nextCursor: string | null
+  /** Form names for the Form filter (first page only). */
+  forms?: string[]
 }
 
 const STATUSES = ['new', 'contacted', 'won', 'lost'] as const
@@ -88,7 +93,7 @@ export function LeadsTable({
   showTrashed = false,
 }: {
   role: Role
-  initialFilters: { source?: string; status?: string }
+  initialFilters: { source?: string; status?: string; form?: string }
   showTrashed?: boolean
 }) {
   const toast = useToast()
@@ -115,6 +120,9 @@ export function LeadsTable({
   // older leads aren't in the view and the bulk-action count is
   // bounded.
   const [reachedCap, setReachedCap] = useState(false)
+  // Form names on file, for the Form filter (the server lists them all,
+  // whatever filter is set).
+  const [formOptions, setFormOptions] = useState<string[]>([])
   const inFlightRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -141,6 +149,7 @@ export function LeadsTable({
         if (showTrashed) params.set('trashed', '1')
         if (filters.source) params.set('source', filters.source)
         if (filters.status) params.set('status', filters.status)
+        if (filters.form) params.set('form', filters.form)
         if (cursor) params.set('cursor', cursor)
         const r = await fetch('/api/admin/leads?' + params.toString(), {
           credentials: 'include',
@@ -153,6 +162,7 @@ export function LeadsTable({
         }
         const j = (await r.json()) as ListResponse
         if (ctrl.signal.aborted) return
+        if (!cursor && Array.isArray(j.forms)) setFormOptions(j.forms)
         for (const item of j.items) {
           if (collected.length >= FETCH_TOTAL_CAP) break
           collected.push(item)
@@ -177,7 +187,7 @@ export function LeadsTable({
         inFlightRef.current = null
       }
     }
-  }, [filters.source, filters.status, showTrashed, setItems])
+  }, [filters.source, filters.status, filters.form, showTrashed, setItems])
 
   useEffect(() => {
     void loadAll()
@@ -319,9 +329,18 @@ export function LeadsTable({
       key: 'source',
       label: 'From',
       sortable: true,
-      sortAccessor: (l) => l.source,
+      sortAccessor: (l) => l.form_name ?? humanSource(l.source),
+      // The form's own name when it has one ("Book a Private Viewing"), with
+      // the button the visitor clicked underneath.
       cell: (l) => (
-        <span className="text-xs">{humanSource(l.source)}</span>
+        <span className="text-xs">
+          {l.form_name ?? humanSource(l.source)}
+          {l.cta_label && l.cta_label !== l.form_name && (
+            <span className="mt-0.5 block text-[11px] text-warm-stone">
+              {l.cta_label}
+            </span>
+          )}
+        </span>
       ),
     },
     {
@@ -474,6 +493,26 @@ export function LeadsTable({
           <option value="inquiry">Project inquiry</option>
           <option value="form">Form submission</option>
         </select>
+        {formOptions.length > 0 && (
+          <select
+            value={filters.form ?? ''}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                form: e.target.value || undefined,
+              }))
+            }
+            className="rounded-lg border border-warm-stone/30 bg-cream-50 px-3 py-2 text-sm text-near-black"
+            aria-label="Which form"
+          >
+            <option value="">All forms</option>
+            {formOptions.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           value={filters.status ?? ''}
           onChange={(e) =>
@@ -595,7 +634,7 @@ export function LeadsTable({
               filter above.
             </p>
           }
-          hasActiveFilter={Boolean(filters.source || filters.status)}
+          hasActiveFilter={Boolean(filters.source || filters.status || filters.form)}
           defaultSort={{ column: 'created_at', direction: 'desc' }}
           loading={loading}
         />
@@ -652,6 +691,38 @@ export function LeadsTable({
                     >
                       {active.project_name ?? active.project_slug}
                     </a>
+                  </dd>
+                </div>
+              )}
+              {active.form_name && (
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase tracking-[0.18em] text-warm-stone">
+                    Form
+                  </dt>
+                  <dd className="mt-1 text-near-black">{active.form_name}</dd>
+                </div>
+              )}
+              {active.cta_label && (
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase tracking-[0.18em] text-warm-stone">
+                    Button clicked
+                  </dt>
+                  <dd className="mt-1 text-near-black">{active.cta_label}</dd>
+                </div>
+              )}
+              {active.page_path && (
+                <div>
+                  <dt className="text-[10px] font-semibold uppercase tracking-[0.18em] text-warm-stone">
+                    Page
+                  </dt>
+                  <dd className="mt-1 text-near-black">
+                    {/^\/(?![/\\])/.test(active.page_path) ? (
+                      <a className="underline" href={active.page_path}>
+                        {active.page_path}
+                      </a>
+                    ) : (
+                      active.page_path
+                    )}
                   </dd>
                 </div>
               )}

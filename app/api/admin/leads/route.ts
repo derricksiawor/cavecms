@@ -25,6 +25,8 @@ const Query = z.object({
   // recovery window" (`deleted_at IS NOT NULL AND > now - 30 days`).
   // Any other value treats the row as untrashed.
   trashed: z.enum(['0', '1']).optional(),
+  // Exact form name (leads.form_name), e.g. "Book a Private Viewing".
+  form: z.string().min(1).max(120).optional(),
 })
 
 interface LeadRow {
@@ -38,6 +40,9 @@ interface LeadRow {
   created_at: Date
   project_slug: string | null
   project_name: string | null
+  form_name: string | null
+  cta_label: string | null
+  page_path: string | null
 }
 
 export const GET = withError(async (req: Request) => {
@@ -74,6 +79,7 @@ export const GET = withError(async (req: Request) => {
   }
   if (q.source) conds.push(sql`l.source = ${q.source}`)
   if (q.status) conds.push(sql`l.status = ${q.status}`)
+  if (q.form) conds.push(sql`l.form_name = ${q.form}`)
   if (createdBefore !== null && idBefore !== null) {
     conds.push(sql`(l.created_at, l.id) < (${createdBefore}, ${idBefore})`)
   }
@@ -82,7 +88,7 @@ export const GET = withError(async (req: Request) => {
   const limitPlus = q.limit + 1
   const [rows] = (await db.execute(sql`
     SELECT l.id, l.source, l.name, l.email, l.phone, l.message,
-           l.status, l.created_at,
+           l.status, l.created_at, l.form_name, l.cta_label, l.page_path,
            p.slug AS project_slug, p.name AS project_name
     FROM leads l
     LEFT JOIN projects p ON p.id = l.project_id AND p.deleted_at IS NULL
@@ -103,7 +109,20 @@ export const GET = withError(async (req: Request) => {
 
   const items = page.map((r) => maskLead(r, ctx.role))
 
-  return new Response(JSON.stringify({ items, nextCursor }), {
+  // The form names the Form filter offers, on the first page only.
+  let forms: string[] | undefined
+  if (!q.cursor) {
+    const [frows] = (await db.execute(sql`
+      SELECT form_name, MAX(created_at) AS last_at FROM leads
+      WHERE form_name IS NOT NULL AND deleted_at ${showTrashed ? sql`IS NOT NULL` : sql`IS NULL`}
+      GROUP BY form_name
+      ORDER BY last_at DESC
+      LIMIT 50
+    `)) as unknown as [Array<{ form_name: string }>]
+    forms = frows.map((r) => r.form_name)
+  }
+
+  return new Response(JSON.stringify({ items, nextCursor, forms }), {
     status: 200,
     headers: {
       'content-type': 'application/json',

@@ -379,6 +379,11 @@ export interface SectionMeta extends SpacingMeta, IdentityMeta, DecorationMeta, 
   /** Button wording, e.g. "Pause film" / "Play film". */
   slidePauseLabel?: string
   slidePlayLabel?: string
+  /** Show this section as a popup: hidden on the page, opened over it by a
+   *  click on any link to its htmlId (see components/PopupController). */
+  popup?: boolean
+  /** Screen-reader wording for the popup's close button. Default "Close". */
+  popupCloseLabel?: string
   /** Ken Burns ambient motion on the background photo / each slide. */
   kenBurns?: SectionKenBurns
   /** Transition between background slides (slideshow only). */
@@ -952,6 +957,10 @@ export function parseSectionMeta(raw: unknown): SectionMeta {
       ? { backgroundSlidesMobile: readSectionBackgroundSlides(r['backgroundSlidesMobile'])! }
       : {}),
     ...(r['slidePauseControl'] === true ? { slidePauseControl: true } : {}),
+    ...(r['popup'] === true ? { popup: true } : {}),
+    ...(typeof r['popupCloseLabel'] === 'string' && r['popupCloseLabel'].trim()
+      ? { popupCloseLabel: r['popupCloseLabel'].trim().slice(0, 40) }
+      : {}),
     ...(typeof r['slidePauseLabel'] === 'string' && r['slidePauseLabel'].trim()
       ? { slidePauseLabel: r['slidePauseLabel'].trim().slice(0, 40) }
       : {}),
@@ -1445,6 +1454,8 @@ export const SectionMetaSchema = z
       .max(8)
       .optional(),
     slidePauseControl: z.boolean().optional(),
+    popup: z.boolean().optional(),
+    popupCloseLabel: z.string().max(40).optional(),
     slidePauseLabel: z.string().max(40).optional(),
     slidePlayLabel: z.string().max(40).optional(),
     slideIntervalMs: z.number().int().min(1000).max(30000).optional(),

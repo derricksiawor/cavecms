@@ -45,6 +45,9 @@ interface LeadDetailRow {
   project_id: number | null
   project_slug: string | null
   project_name: string | null
+  form_name: string | null
+  cta_label: string | null
+  page_path: string | null
   ip: string | null
   user_agent: string | null
   status_changed_at: Date | null
@@ -68,6 +71,7 @@ export const GET = withError(
     // for archived projects but /admin/leads/[id] would expose them.
     const [rows] = (await db.execute(sql`
       SELECT l.id, l.source, l.name, l.email, l.phone, l.message, l.payload,
+             l.form_name, l.cta_label, l.page_path,
              l.status, l.notes, l.project_id, l.ip, l.user_agent,
              l.status_changed_at, l.status_changed_by, l.created_at,
              p.slug AS project_slug, p.name AS project_name

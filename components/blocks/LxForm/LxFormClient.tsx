@@ -7,9 +7,19 @@ import { useRecaptchaForLead } from '@/lib/security/recaptchaClient'
 import { resolveColorValue } from '@/lib/cms/designTokens'
 import type { BlockData } from '@/lib/cms/block-registry'
 import { DIAL_CODES, guessCountry, formatPhone } from '@/lib/forms/countryCodes'
+import { leadOrigin } from '@/lib/forms/leadContext'
+import { saveFormThanks } from '@/lib/forms/formThanks'
+import { samePagePath } from '@/lib/http/sitePath'
+import { FormSuccessPanel } from './FormSuccessPanel'
 
 type Field = BlockData<'lx_form'>['fields'][number]
 type SuccessAction = NonNullable<BlockData<'lx_form'>['successActions']>[number]
+type LeadReply = {
+  saved?: boolean
+  hint?: string
+  downloads?: Array<{ url: string; name: string }>
+  emailed?: boolean
+}
 
 // Success copy may quote what was sent: {name}, {name.reply}, {name?text}.
 function fillTemplate(
@@ -30,6 +40,8 @@ function joinNatural(parts: string[]): string {
   return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
 }
 const EMAIL_RE = /^\S+@\S+\.\S+$/
+const EMAILED_BODY = 'Check your inbox for your download link. If it doesn’t arrive shortly, contact us.'
+const DEFAULT_BODY = 'Your message has been sent. We’ll be in touch soon.'
 
 // Inputs are TONE-AWARE so text never collides with its background: on a dark
 // section (onDark) the field is a translucent dark well with light text; on a
@@ -62,6 +74,7 @@ export function LxFormClient({
   successLogoAlt,
   successActions = [],
   validationMessage,
+  successRedirect,
   formName,
   csrf,
   blockId,
@@ -72,6 +85,8 @@ export function LxFormClient({
   successLogoAlt?: string
   successActions?: SuccessAction[]
   validationMessage?: string
+  /** A page of this site to go to after sending; it shows the message. */
+  successRedirect?: string
   fields: Field[]
   submitLabel: string
   /** Optional submit-button overrides (token or #hex). Unset keeps the
@@ -116,7 +131,9 @@ export function LxFormClient({
   const uid = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const recaptcha = useRecaptchaForLead()
-  const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'sending' | 'done' | 'error' | 'expired'>('idle')
+  // Set just before leaving for a thank-you page (see the pageshow reset).
+  const redirecting = useRef(false)
   const [downloads, setDownloads] = useState<Array<{ url: string; name: string }>>([])
   const [emailed, setEmailed] = useState(false)
   // Dynamic dropdown options resolved from a taxonomy collection (tags/categories),
@@ -144,6 +161,19 @@ export function LxFormClient({
     p.scrollIntoView({ block: 'center' })
     p.focus({ preventScroll: true })
   }, [status])
+  // Back from this form's thank-you page, the browser may restore this page
+  // as it was left, mid-send: show a fresh form instead. Any other Back
+  // keeps what the visitor typed.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted || !redirecting.current) return
+      redirecting.current = false
+      formRef.current?.reset()
+      setStatus('idle')
+    }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [])
   useEffect(() => {
     const next: Record<string, string> = {}
     for (const f of fields) if (f.type === 'tel' && f.countryCode) next[f.name] = guessCountry(countryList(f))
@@ -278,6 +308,13 @@ export function LxFormClient({
           if (opt?.reply) replies[f.name] = opt.reply
           if (opt) shown[f.name] = opt.label
         }
+        // The hidden project binding is read from the stored form on the
+        // server and shown on the lead as its project, so it stays out of the
+        // submitted answers (the CRM field map still gets it).
+        if (f.type === 'hidden' && f.name === 'project_id') {
+          if (v) fieldsByName[f.name] = v
+          continue
+        }
         if (f.type === 'checkbox') {
           checked[f.name] = !!raw.get(f.name)
           const cv = raw.get(f.name) ? 'Yes' : 'No'
@@ -294,7 +331,6 @@ export function LxFormClient({
         }
       }
       const fd = new FormData()
-      fd.set('csrf', csrf)
       const hp = raw.get(HONEYPOT_FIELD)
       if (hp) fd.set(HONEYPOT_FIELD, String(hp))
       fd.set('_payload', JSON.stringify(items))
@@ -304,23 +340,61 @@ export function LxFormClient({
       if (_email) fd.set('_email', _email)
       if (_phone) fd.set('_phone', _phone)
       if (blockId) fd.set('_blockId', String(blockId))
-      const rcToken = await recaptcha.getToken('lead')
-      if (rcToken) fd.set('recaptcha', rcToken)
-      const res = await fetch('/api/leads/form', { method: 'POST', body: fd })
-      if (res.ok) {
-        const json = (await res.json().catch(() => ({}))) as {
-          downloads?: Array<{ url: string; name: string }>
-          emailed?: boolean
-        }
-        setDownloads(Array.isArray(json.downloads) ? json.downloads : [])
-        setEmailed(!!json.emailed)
-        // {field} in the success copy shows what the visitor saw (a dropdown's label).
-        setSent({ vals: { ...fieldsByName, ...shown }, replies, checked })
-        setStatus('done')
-        el.reset()
-      } else {
-        setStatus('error')
+      // Where the lead came from: the button that opened this popup (or led
+      // to this section of the page), and the page that button was on.
+      const origin = leadOrigin(el)
+      fd.set('_page', origin.page)
+      if (origin.cta) fd.set('_cta', origin.cta)
+      // A page left open past the form token's 15 minutes gets
+      // "session_expired": fetch a fresh token and send once more, so the
+      // visitor never retypes and the lead is never lost.
+      const send = async (token: string) => {
+        fd.set('csrf', token)
+        const rcToken = await recaptcha.getToken('lead')
+        if (rcToken) fd.set('recaptcha', rcToken)
+        else fd.delete('recaptcha')
+        const r = await fetch('/api/leads/form', { method: 'POST', body: fd })
+        return r.ok ? ((await r.json().catch(() => ({}))) as LeadReply) : null
       }
+      let json = await send(csrf)
+      if (json?.hint === 'session_expired') {
+        const t = await fetch('/api/public/form-token', { cache: 'no-store' })
+          .then((r) => (r.ok ? (r.json() as Promise<{ csrf?: string }>) : null))
+          .catch(() => null)
+        json = t?.csrf ? await send(t.csrf) : json
+      }
+      if (!json) {
+        setStatus('error')
+        return
+      }
+      if (json.hint === 'session_expired') {
+        setStatus('expired')
+        return
+      }
+      const got = Array.isArray(json.downloads) ? json.downloads : []
+      // {field} in the success copy shows what the visitor saw (a dropdown's label).
+      const vals = { ...fieldsByName, ...shown }
+      // Go to the thank-you page only for a lead that was saved (a refused
+      // one must not count as a conversion there), and only within this site.
+      const to = successRedirect ? new URL(successRedirect, location.href) : null
+      if (json.saved && to && to.origin === location.origin && samePagePath(to.pathname) !== samePagePath(location.pathname)) {
+        const fill = (t: string) => fillTemplate(t, vals, replies, checked)
+        saveFormThanks({
+          path: to.pathname,
+          headline: fill(successHeadline || 'Thank you'),
+          body: json.emailed ? EMAILED_BODY : fill(successBody || DEFAULT_BODY),
+          downloads: got,
+        })
+        // The button keeps saying "Sending…" until that page loads.
+        redirecting.current = true
+        location.assign(to.href)
+        return
+      }
+      setDownloads(got)
+      setEmailed(!!json.emailed)
+      setSent({ vals, replies, checked })
+      setStatus('done')
+      el.reset()
     } catch {
       setStatus('error')
     }
@@ -329,62 +403,17 @@ export function LxFormClient({
   if (status === 'done') {
     const fill = (t: string) => fillTemplate(t, sent.vals, sent.replies, sent.checked)
     return (
-      <div ref={panelRef} tabIndex={-1} role="status" className={`cms-form-success rounded-2xl p-8 text-center outline-none ${onDark ? 'bg-white/[0.06] ring-1 ring-white/15' : 'bg-cream-50/80'}`}>
-        {successLogoSrc && (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={successLogoSrc} alt={successLogoAlt ?? ''} className="cms-form-success-logo mx-auto h-[76px] w-auto" />
-        )}
-        {successEyebrow && (
-          <p className={`cms-form-success-eyebrow font-sans text-[14px] font-medium uppercase tracking-[0.26em] ${onDark ? 'text-white/70' : 'text-warm-stone'}`}>
-            {successEyebrow}
-          </p>
-        )}
-        <p className={`cms-form-success-headline font-serif text-2xl font-semibold ${onDark ? 'text-white' : 'text-near-black'}`}>
-          {fill(successHeadline || 'Thank you')}
-        </p>
-        <p className={`cms-form-success-body mt-2 font-sans text-sm ${onDark ? 'text-white/70' : 'text-warm-stone'}`}>
-          {emailed
-            ? 'Check your inbox for your download link. If it doesn’t arrive shortly, contact us.'
-            : fill(successBody || 'Your message has been sent. We’ll be in touch soon.')}
-        </p>
-        {successActions.length > 0 && (
-          <div className="cms-form-success-actions mt-5 flex flex-wrap justify-center gap-3">
-            {successActions.map((a, i) => (
-              <a
-                key={i}
-                href={a.href}
-                data-style={a.style}
-                className={clsx(
-                  'cms-form-success-action inline-flex min-h-[58px] items-center rounded-full px-[34px] font-sans text-[14px] font-medium uppercase tracking-[0.2em] no-underline transition-colors',
-                  a.style === 'solid'
-                    ? onDark ? 'bg-ivory text-near-black hover:bg-white' : 'bg-near-black text-cream-50 hover:bg-copper-700'
-                    : onDark ? 'border-[1.5px] border-white/85 text-white hover:bg-white/10' : 'border-[1.5px] border-near-black text-near-black hover:bg-black/5',
-                )}
-              >
-                {a.label}
-              </a>
-            ))}
-          </div>
-        )}
-        {downloads.length > 0 && (
-          <div className="mt-5 flex flex-col items-center gap-3">
-            {downloads.map((d, i) => (
-              <a
-                key={i}
-                href={d.url}
-                className={clsx(
-                  'inline-flex w-fit items-center rounded-full px-7 py-3 font-sans text-xs font-semibold uppercase tracking-[0.2em] transition-colors',
-                  onDark
-                    ? 'bg-white text-near-black hover:bg-white/85'
-                    : 'bg-near-black text-cream-50 hover:bg-copper-700',
-                )}
-              >
-                Download {d.name}
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
+      <FormSuccessPanel
+        panelRef={panelRef}
+        onDark={onDark}
+        logoSrc={successLogoSrc}
+        logoAlt={successLogoAlt}
+        eyebrow={successEyebrow}
+        headline={fill(successHeadline || 'Thank you')}
+        body={emailed ? EMAILED_BODY : fill(successBody || DEFAULT_BODY)}
+        actions={successActions}
+        downloads={downloads}
+      />
     )
   }
 
@@ -533,6 +562,9 @@ export function LxFormClient({
       </button>
       {status === 'error' && (
         <p className="cms-form-error font-sans text-sm text-red-500">Something went wrong. Please try again.</p>
+      )}
+      {status === 'expired' && (
+        <p className="cms-form-error font-sans text-sm text-red-500">This page has been open a while. Please refresh it and send the form again.</p>
       )}
       <recaptcha.Widget />
     </form>

@@ -1,4 +1,5 @@
 'use client'
+import { SITE_PATH_RE } from '@/lib/http/sitePath'
 import { useEffect, useMemo, useState } from 'react'
 import { assertNever } from '@/lib/typeUtils'
 import { Share2, Layers, ListChecks, Settings2 } from 'lucide-react'
@@ -1476,6 +1477,13 @@ const CONTAINER_IDENTITY_SHAPES: FieldShape[] = [
   },
 ]
 
+// Popup (sections only). The section stays hidden on the page and opens
+// over it when a visitor clicks a link to its anchor. Advanced tab.
+const SECTION_POPUP_SHAPES: FieldShape[] = [
+  { kind: 'boolean', key: 'popup', label: 'Show as a popup', help: 'Hides this section on the page. It opens over the page when a visitor clicks a link to its anchor, for example #book-viewing or /#book-viewing. Set the HTML id (anchor) below. A form inside records which button opened it.' },
+  { kind: 'string', key: 'popupCloseLabel', label: 'Popup close button wording', maxLength: 40, placeholder: 'Close', help: 'Read out by screen readers for the close button.' },
+]
+
 // Column identity reuses the same trio but with a column-flavoured
 // label placeholder so the empty-state hint matches the container kind.
 const COLUMN_IDENTITY_SHAPES: FieldShape[] = CONTAINER_IDENTITY_SHAPES.map((s) =>
@@ -2934,8 +2942,24 @@ const BASE_SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = {
     },
   ],
 
+  lx_form_thanks: [
+    { kind: 'string', key: 'eyebrow', label: 'Small heading (optional)', maxLength: TEXT_MAX.caption, placeholder: 'Thank you' },
+    { kind: 'string', key: 'headline', label: 'Headline', maxLength: TEXT_MAX.title, help: 'Shown when someone opens this page without sending a form. A visitor who just sent a form sees that form’s success headline instead.' },
+    { kind: 'string', key: 'body', label: 'Message', maxLength: TEXT_MAX.body, multiline: true, help: 'Shown when someone opens this page without sending a form. A visitor who just sent a form sees that form’s success message, with their answers filled in.' },
+    { kind: 'media', key: 'logo', label: 'Logo (optional)', accept: 'image' },
+    {
+      kind: 'object_array', key: 'actions', label: 'Buttons (optional)', addLabel: 'Add button', itemNoun: 'button', maxItems: 3,
+      itemFields: [
+        { kind: 'string', key: 'label', label: 'Wording', maxLength: TEXT_MAX.ctaText },
+        { kind: 'string', key: 'href', label: 'Goes to', maxLength: TEXT_MAX.url },
+        { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'solid', label: 'Solid' }, { value: 'outline', label: 'Outline' }] },
+      ],
+    },
+    { kind: 'color', key: 'tone', label: 'Tone', tokens: ['obsidian', 'ivory'], allowCustom: true },
+  ],
   lx_form: [
     { kind: 'string', key: 'heading', label: 'Heading', maxLength: TEXT_MAX.title, placeholder: 'Get in touch' },
+    { kind: 'string', key: 'formName', label: 'Form name on each lead (optional)', maxLength: 80, placeholder: 'Book a Private Viewing', help: 'Each lead from this form is filed under this name on the Leads screen and in your team’s email. Leave empty to use the heading. The lead also records the button the visitor clicked and the page they were on.' },
     { kind: 'string', key: 'intro', label: 'Intro', maxLength: TEXT_MAX.body, multiline: true },
     {
       kind: 'object_array', key: 'fields', label: 'Fields', addLabel: 'Add field', itemNoun: 'field', maxItems: 20,
@@ -3019,6 +3043,7 @@ const BASE_SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = {
         { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'solid', label: 'Solid' }, { value: 'outline', label: 'Outline' }] },
       ],
     },
+    { kind: 'string', key: 'successRedirect', label: 'After sending, go to this page (optional)', maxLength: 300, placeholder: '/thank-you', pattern: SITE_PATH_RE, patternError: 'Use a page of this site, starting with /', help: 'Send the visitor to a thank-you page of this site, for example /thank-you-viewing, so ad and analytics tools can count each form by its page. Put a Form thank-you block on that page: it shows this form’s success headline and message, with the visitor’s answers filled in. Leave empty to show the message in place of the form.' },
     { kind: 'string', key: 'validationMessage', label: 'Missing-details message (optional)', maxLength: 200, placeholder: 'Please add your {fields}.', help: 'Checks every field before sending and lists what is missing in one line. {fields} becomes, for example, “first name and phone number”.' },
     { kind: 'color', key: 'tone', label: 'Tone', tokens: ['obsidian', 'ivory'], allowCustom: true },
     {
@@ -3916,7 +3941,8 @@ export const SHAPES_FOR_BLOCK: Record<string, FieldShape[]> = (() => {
       type === 'section' || type === 'column' ? CONTAINER_SPACING_SHAPES : []
     const dividers = type === 'section' ? SECTION_SHAPE_DIVIDER_SHAPES : []
     const motion = type !== 'section' && type !== 'column' ? WIDGET_MOTION_SHAPES : []
-    out[type] = [...shapes, ...decoration, ...spacing, ...dividers, ...motion, ...identity]
+    const popup = type === 'section' ? SECTION_POPUP_SHAPES : []
+    out[type] = [...shapes, ...decoration, ...spacing, ...dividers, ...motion, ...popup, ...identity]
   }
   return out
 })()

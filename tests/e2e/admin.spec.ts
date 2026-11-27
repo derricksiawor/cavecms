@@ -275,7 +275,7 @@ test.describe.serial('Plan 08 — Admin', () => {
     // Strip UTF-8 BOM if present so the header check is straight.
     const head = body.replace(/^﻿/, '').split('\n')[0]
     expect(head).toBe(
-      'id,source,name,email,phone,project_slug,status,message,created_at',
+      'id,source,name,email,phone,project_slug,status,message,created_at,form_name,cta_label,page_path',
     )
     // The injection probe name `=HYPERLINK(...)` should be prefixed
     // with a single-quote inside its quoted CSV cell. The serialized

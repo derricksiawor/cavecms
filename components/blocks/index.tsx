@@ -9,6 +9,7 @@ import { LxEyebrow } from './LxEyebrow/render'
 import { LxAction } from './LxAction/render'
 import { LxIcon } from './LxIcon/render'
 import { LxForm } from './LxForm/render'
+import { LxFormThanks } from './LxFormThanks/render'
 import { LxCoverImage } from './LxCoverImage/render'
 import { LxFigure } from './LxFigure/render'
 import { LxImagePair } from './LxImagePair/render'
@@ -299,6 +300,9 @@ const BLOCK_RENDERERS = defineRenderers({
   ),
   lx_form: ({ data, csrf, media, inlineEdit, outerClass, sectionMeta, blockId }: BlockRendererArgs<BlockData<'lx_form'>>) => (
     <LxForm data={data} csrf={csrf} media={media} inlineEdit={inlineEdit} outerClass={outerClass} sectionMeta={sectionMeta} blockId={blockId} />
+  ),
+  lx_form_thanks: ({ data, media, outerClass, sectionMeta }: BlockRendererArgs<BlockData<'lx_form_thanks'>>) => (
+    <LxFormThanks data={data} media={media} outerClass={outerClass} sectionMeta={sectionMeta} />
   ),
   lx_figure: ({ data, media, inlineEdit, outerClass }: BlockRendererArgs<BlockData<'lx_figure'>>) => (
     <LxFigure data={data} media={media} inlineEdit={inlineEdit} outerClass={outerClass} />

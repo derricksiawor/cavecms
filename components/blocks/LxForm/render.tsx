@@ -84,7 +84,8 @@ export function LxForm({
               successLogoAlt={data.successLogo?.alt}
               successActions={data.successActions}
               validationMessage={data.validationMessage}
-              formName={data.heading || 'Form'}
+              successRedirect={data.successRedirect}
+              formName={data.formName || data.heading || 'Form'}
               csrf={csrf}
               blockId={blockId}
               onDark={onDark}

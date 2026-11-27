@@ -52,10 +52,14 @@ interface ExportRow {
   status: string
   message: string | null
   created_at: Date
+  form_name: string | null
+  cta_label: string | null
+  page_path: string | null
 }
 
+// New columns go on the end so existing spreadsheet imports keep lining up.
 const HEADER =
-  'id,source,name,email,phone,project_slug,status,message,created_at\n'
+  'id,source,name,email,phone,project_slug,status,message,created_at,form_name,cta_label,page_path\n'
 
 function formatRow(r: ExportRow): string {
   return (
@@ -69,6 +73,9 @@ function formatRow(r: ExportRow): string {
       r.status,
       r.message,
       r.created_at,
+      r.form_name,
+      r.cta_label,
+      r.page_path,
     ]
       .map(cell)
       .join(',') + '\n'
@@ -132,7 +139,8 @@ export const GET = withError(async () => {
 
           const [rows] = (await db.execute(sql`
             SELECT l.id, l.source, l.name, l.email, l.phone,
-                   p.slug AS project_slug, l.status, l.message, l.created_at
+                   p.slug AS project_slug, l.status, l.message, l.created_at,
+                   l.form_name, l.cta_label, l.page_path
             FROM leads l
             LEFT JOIN projects p ON p.id = l.project_id
             ${where}

@@ -199,6 +199,10 @@ const ADVANCED_KEYS = new Set([
   // (they're identified by their content), so this is effectively
   // section + column only.
   'label',
+  // Section popup switch + its close-button wording sit with the anchor
+  // they depend on.
+  'popup',
+  'popupCloseLabel',
 ])
 
 function tabForShape(shape: FieldShape): TabKey {

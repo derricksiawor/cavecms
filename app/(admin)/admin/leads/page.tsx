@@ -16,6 +16,7 @@ const FilterParams = z.object({
   source: z.enum(['contact', 'brochure', 'inquiry', 'form']).optional(),
   status: z.enum(['new', 'contacted', 'won', 'lost']).optional(),
   trashed: z.enum(['0', '1']).optional(),
+  form: z.string().min(1).max(120).optional(),
 })
 
 // Server page is a thin shim: gate by role (admin/editor/viewer), read
@@ -25,7 +26,7 @@ const FilterParams = z.object({
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ source?: string; status?: string; trashed?: string }>
+  searchParams: Promise<{ source?: string; status?: string; trashed?: string; form?: string }>
 }) {
   const ctx = await requireRoleOrRedirect(['admin', 'editor', 'viewer'])
   const raw = await searchParams
@@ -50,7 +51,7 @@ export default async function LeadsPage({
       )}
       <LeadsTable
         role={ctx.role}
-        initialFilters={{ source: sp.source, status: sp.status }}
+        initialFilters={{ source: sp.source, status: sp.status, form: sp.form }}
         showTrashed={showTrashed}
       />
     </div>

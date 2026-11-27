@@ -1,5 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
+import { sitePathUrl } from '@/lib/http/sitePath'
 import { TEXT_MAX } from './limits'
 // CTA href safety (allow-list regex + unsafe-char gate + the
 // required/optional zod helpers) lives in ./safeHref so the client
@@ -134,6 +135,13 @@ const iconName = z
 // in the master spec §4.1. The DOMPurify sanitizer runs on `body_richtext`
 // fields one layer up (see parse.ts) — alt is plain text, no sanitization
 // needed.
+// A page of this site ("/thank-you"), never one a browser would read as
+// another site (lib/http/sitePath).
+const sitePath = z
+  .string()
+  .max(300)
+  .refine((v) => sitePathUrl(v) !== null, 'Use a page of this site, starting with /')
+
 const MediaRef = z.object({
   media_id: z.number().int().positive(),
   alt: z.string().max(TEXT_MAX.short),
@@ -516,6 +524,9 @@ export const blockSchemas = {
   // into the lead message + emailed to the notification recipient.
   lx_form: z.object({
     heading: safeText(TEXT_MAX.title).optional(),
+    // The name every lead from this form is filed under on the Leads screen
+    // and in the team's email ("Book a Private Viewing"). Unset = the heading.
+    formName: safeText(80).optional(),
     intro: safeText(TEXT_MAX.body).optional(),
     fields: z
       .array(
@@ -613,6 +624,11 @@ export const blockSchemas = {
       )
       .max(3)
       .optional(),
+    // After sending, go to this page of the site ("/thank-you-viewing")
+    // instead of showing the success copy in place. The filled success
+    // headline and message travel with the visitor (sessionStorage) and an
+    // lx_form_thanks block on that page shows them. Site paths only.
+    successRedirect: sitePath.optional(),
     // Optional own check before sending: lists every missing or invalid
     // field in one line, e.g. "Please add your {fields}." → "Please add
     // your first name and phone number." Unset = the browser's checks.
@@ -1512,6 +1528,28 @@ export const blockSchemas = {
     closeLabel: safeText(TEXT_MAX.caption).default('Close'),
     dragHint: safeText(TEXT_MAX.caption).default('Drag to move around the plan.'),
     tabsLabel: safeText(TEXT_MAX.caption).default('Choose a floor'),
+  }),
+
+  // Form thank-you — the panel a form's thank-you page shows. When the
+  // visitor arrives from a form whose successRedirect points here, it shows
+  // that form's filled success headline and message (and any download
+  // buttons); otherwise its own headline and message below.
+  lx_form_thanks: z.object({
+    eyebrow: safeText(TEXT_MAX.caption).optional(),
+    headline: safeRequiredText(1, TEXT_MAX.title).default('Thank you'),
+    body: safeText(TEXT_MAX.body).optional(),
+    logo: MediaRef.optional(),
+    actions: z
+      .array(
+        z.object({
+          label: safeRequiredText(1, TEXT_MAX.ctaText),
+          href: safeCtaHref(TEXT_MAX.url),
+          style: z.enum(['solid', 'outline']).default('solid'),
+        }),
+      )
+      .max(3)
+      .optional(),
+    tone: colorTokenOrHex(BLOCK_TONE_ENUMS.lx_text).default('obsidian'),
   }),
 
   // Site plan — an aerial picture with place labels and a marker for every

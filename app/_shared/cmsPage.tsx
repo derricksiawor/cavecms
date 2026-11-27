@@ -87,6 +87,8 @@ export function pageHasVisibleH1(
       const title = (b.data as { title?: string }).title
       return typeof title === 'string' && title.trim().length > 0
     }
+    // A thank-you page's panel shows its headline as the page's <h1>.
+    if (b.blockType === 'lx_form_thanks') return true
     return false
   })
 }

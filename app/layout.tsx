@@ -19,6 +19,7 @@ import { MotionProvider } from '@/components/motion/MotionProvider'
 import { ThirdPartyScripts, ThirdPartyBodyScripts } from '@/components/ThirdPartyScripts'
 import { CookieConsent } from '@/components/consent/CookieConsent'
 import { MobileCtaBar } from '@/components/MobileCtaBar'
+import { PopupController } from '@/components/PopupController'
 import { isSafeSiteCss, siteCssVersion } from '@/lib/cms/customCss'
 import { env } from '@/lib/env'
 import './globals.css'
@@ -276,6 +277,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <div className="flex flex-1 flex-col">{children}</div>
               <SiteFooter />
               <MobileCtaBar />
+              <PopupController />
               {showCookieConsent && <CookieConsent config={cookieConsentCfg} />}
             </>
           )}

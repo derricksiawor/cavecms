@@ -1231,3 +1231,170 @@
 .cms-kb-anim-pan-left { animation: cms-kb-pan-left 18s ease-in-out infinite alternate; }
 .cms-kb-anim-pan-right { animation: cms-kb-pan-right 18s ease-in-out infinite alternate; }
 .cms-kb-anim-zoom-pan { animation: cms-kb-zoom-pan 20s ease-in-out infinite alternate; }
+
+/* Popup sections (section meta "Show as a popup"; components/PopupController).
+   The panel and its backdrop open and close as one: one duration, one curve.
+   In a layer so a site's Custom CSS (unlayered) restyles them freely. */
+@layer components {
+  dialog.cms-popup {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    width: min(640px, calc(100% - 32px));
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    overflow: visible;
+  }
+  dialog.cms-popup > section {
+    max-height: calc(100dvh - 32px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 20px;
+  }
+  dialog.cms-popup::backdrop {
+    background: rgb(8 8 10 / 0.66);
+  }
+  .cms-popup-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 9999px;
+    border: 1px solid rgb(255 255 255 / 0.28);
+    background: rgb(0 0 0 / 0.5);
+    color: #fff;
+    cursor: pointer;
+    transition: background-color 200ms ease, border-color 200ms ease;
+  }
+  .cms-popup-close:hover {
+    background: rgb(0 0 0 / 0.7);
+    border-color: rgb(255 255 255 / 0.6);
+  }
+  .cms-popup-close:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+  dialog.cms-popup[open] {
+    animation: cms-popup-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  dialog.cms-popup[open]::backdrop {
+    animation: cms-popup-fade-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  dialog.cms-popup[data-closing] {
+    animation: cms-popup-out 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  dialog.cms-popup[data-closing]::backdrop {
+    animation: cms-popup-fade-out 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  /* Less motion: the site-wide rule above cuts every animation to 0.01ms but
+     its selector can't reach ::backdrop, so the backdrop is cut the same way
+     and the two still appear and leave together. */
+  @media (prefers-reduced-motion: reduce) {
+    dialog.cms-popup::backdrop {
+      animation-duration: 0.01ms !important;
+    }
+  }
+  @media (max-width: 640px) {
+    dialog.cms-popup {
+      width: calc(100% - 24px);
+      max-height: calc(100dvh - 24px);
+    }
+    dialog.cms-popup > section {
+      max-height: calc(100dvh - 24px);
+      border-radius: 16px;
+    }
+    .cms-popup-close {
+      top: 8px;
+      right: 8px;
+    }
+  }
+  /* The page behind stays still while a popup is open; the scrollbar's
+     space stays reserved so nothing shifts sideways. */
+  html:has(dialog.cms-popup[open]) {
+    overflow: hidden;
+  }
+  html[data-cms-popup-gutter]:has(dialog.cms-popup[open]) {
+    scrollbar-gutter: stable;
+  }
+  /* Editor: a popup section shows in place, marked, so it can be edited. */
+  section[data-cms-popup-edit] {
+    position: relative;
+    outline: 2px dashed rgb(184 134 11 / 0.75);
+    outline-offset: -2px;
+  }
+  /* Thank-you page (lx_form_thanks): the message waits, hidden, for the
+     visitor's own; if scripts are slow or fail it shows anyway. */
+  .cms-form-thanks-wait {
+    animation: cms-form-thanks-show 0s linear 1.5s forwards;
+  }
+  section[data-cms-popup-needs-id] {
+    position: relative;
+    outline: 2px dashed rgb(185 28 28 / 0.75);
+    outline-offset: -2px;
+  }
+  section[data-cms-popup-needs-id]::before {
+    content: "Popup needs an HTML id (anchor) to open";
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 40;
+    padding: 6px 10px;
+    border-radius: 9999px;
+    background: #b91c1c;
+    color: #fff;
+    font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+  section[data-cms-popup-edit]::before {
+    content: "Popup \00B7  opens from links to #" attr(id);
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 40;
+    padding: 6px 10px;
+    border-radius: 9999px;
+    background: #8a6508;
+    color: #fff;
+    font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    pointer-events: none;
+  }
+}
+
+@keyframes cms-form-thanks-show {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cms-popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}
+@keyframes cms-popup-out {
+  to {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+}
+@keyframes cms-popup-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cms-popup-fade-out {
+  to {
+    opacity: 0;
+  }
+}

@@ -41,6 +41,12 @@ export const leads = mysqlTable(
     // render a clean key:value list instead of only the flattened `message`.
     // NULL for legacy contact/brochure/inquiry/newsletter rows.
     payload: json('payload'),
+    // Lead tracking for lx_form: which form it came from (the block's form
+    // name, read server-side), the wording of the button that opened it, and
+    // the page the visitor was on. NULL for leads from older forms.
+    formName: varchar('form_name', { length: 120 }),
+    ctaLabel: varchar('cta_label', { length: 120 }),
+    pagePath: varchar('page_path', { length: 255 }),
     enquiryType: varchar('enquiry_type', {
       length: 20,
       enum: ['tour', 'brochure', 'enquiry'],
@@ -106,6 +112,8 @@ export const leads = mysqlTable(
     // deleted_at and sort by it; a single-column index keeps both
     // queries off a full table scan.
     deletedIdx: index('idx_leads_deleted').on(t.deletedAt),
+    // Leads screen filter by form.
+    formNameIdx: index('idx_leads_form_name').on(t.formName),
   }),
 )
 

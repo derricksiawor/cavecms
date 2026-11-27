@@ -109,6 +109,9 @@ export interface SectionFrameProps {
    *  here too lets the section frame paint the bg image without
    *  threading a separate lookup. */
   media?: Map<number, { variants: Record<string, string> | null }>
+  /** Editor surface: a popup section renders in place (marked as a popup)
+   *  so it can be edited; the public render puts it in a closed dialog. */
+  editing?: boolean
   children: ReactNode
 }
 
@@ -118,6 +121,7 @@ export function SectionFrame({
   sectionId,
   exposeId,
   media,
+  editing = false,
   children,
 }: SectionFrameProps) {
   const parsed = parseSectionMeta(meta)
@@ -146,6 +150,12 @@ export function SectionFrame({
   }
   const visibility = visibilityClasses(parsed)
   const htmlId = htmlIdForBlock(parsed)
+  // A popup needs its anchor: links to #htmlId are what open it. Without
+  // one it could never open, so it stays an ordinary section.
+  const popup = parsed.popup === true && !!htmlId
+  // In its dialog the section is the scrolling panel, so it must not clip or
+  // stretch to a minimum height (globals.css dialog.cms-popup > section).
+  const inDialog = popup && !editing
 
   // Cover-image background resolution. media_id → lg/md/og URL. We
   // render the photo as an absolutely-positioned <img> rather than a
@@ -216,21 +226,23 @@ export function SectionFrame({
       {children}
     </div>
   )
-  return (
+  const sectionEl = (
     <section
       data-section-id={exposeId ? sectionId : undefined}
-      id={htmlId}
+      id={popup && !editing ? undefined : htmlId}
+      data-cms-popup-edit={popup && editing ? '' : undefined}
+      data-cms-popup-needs-id={editing && parsed.popup === true && !htmlId ? '' : undefined}
       className={clsx(
         // `relative` so the absolutely-positioned <img> + overlay + shape
         // dividers anchor inside the section. `overflow-hidden` clips any
         // image overflow + the divider SVGs at the edges.
-        (hasCoverImage || hasDivider || hasVideo) && 'relative overflow-hidden',
+        (hasCoverImage || hasDivider || hasVideo) && (inDialog ? 'relative' : 'relative overflow-hidden'),
         decorationHoverClass(parsed),
         sectionCss && `cms-r-${sectionId}`,
         parsed.cssClass,
         SECTION_BACKGROUND_CLASS[parsed.background],
         SECTION_PADDING_CLASS[parsed.padding],
-        SECTION_MIN_HEIGHT_CLASS[minHeight],
+        !inDialog && SECTION_MIN_HEIGHT_CLASS[minHeight],
         // When a cover image is set, the section is naturally a hero
         // box — center the content vertically so a single heading
         // doesn't collapse to the top of the box. flex+items-center
@@ -332,6 +344,20 @@ export function SectionFrame({
       )}
       {!(hasCoverImage && animatedBg) && contentLayer}
     </section>
+  )
+  if (!popup || editing) return sectionEl
+  // Closed until a link to #htmlId opens it (components/PopupController).
+  // The close button comes first so it takes focus on open, which keeps a
+  // phone's keyboard down until the visitor picks a field.
+  return (
+    <dialog id={htmlId} className="cms-popup" data-cms-popup="">
+      <button type="button" className="cms-popup-close" data-cms-popup-close="" aria-label={parsed.popupCloseLabel ?? 'Close'}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+      {sectionEl}
+    </dialog>
   )
 }
 

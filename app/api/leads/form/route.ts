@@ -12,6 +12,7 @@ import { normalizeEmail } from '@/lib/leads/normalizeEmail'
 import { logEnqueueFailure } from '@/lib/leads/logEnqueueFailure'
 import { signFileDeliveryToken } from '@/lib/auth/fileDeliveryToken'
 import { lxFormActionsSchema } from '@/lib/cms/block-registry'
+import { sitePathUrl } from '@/lib/http/sitePath'
 
 // Generic composable-form intake (lx_form / E21). Reuses the lead pipeline:
 // rate-limit → honeypot → preCsrf → reCAPTCHA → INSERT lead (source='form')
@@ -38,7 +39,26 @@ const Body = z.object({
   _fields: z.string().max(20000).optional(),
   // JSON array of { label, value } — every submitted field for the message.
   _payload: z.string().max(20000),
+  // Lead tracking (lib/forms/leadContext): the wording of the button that
+  // opened the form, and the page path it was sent from. Optional.
+  // Never allowed to drop a lead: a bad value just isn't recorded.
+  _cta: z.string().max(400).optional().catch(undefined),
+  _page: z.string().max(600).optional().catch(undefined),
 })
+
+// The page a lead came from, kept only when it is a page of this site
+// (lib/http/sitePath), since the Leads screen links to it.
+function sitePath(raw: string | undefined): string | null {
+  const p = oneLine(raw, 255)
+  const u = p ? sitePathUrl(p) : null
+  return u ? u.pathname.slice(0, 255) : null
+}
+
+// One plain line for a tracking column: no control characters, single spaces.
+function oneLine(s: string | undefined, max: number): string | null {
+  const v = (s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+  return v || null
+}
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>
@@ -98,7 +118,8 @@ export const POST = withError(async (req: Request) => {
   // truncation error / silent data loss on INSERT.
   const phone = (body._phone || '').slice(0, 40) || null
   const userAgent = (headerObj['user-agent'] ?? '').slice(0, 255)
-  const formName = (body._formName || 'Form').slice(0, 120)
+  const ctaLabel = oneLine(body._cta, 120)
+  const pagePath = sitePath(body._page)
 
   // ── Load the form block FIRST (before the lead INSERT) ───────────────
   // Its `data` JSON carries the deliver_file actions, the per-instance
@@ -143,6 +164,7 @@ export const POST = withError(async (req: Request) => {
   // only when the project still exists and isn't trashed, so the
   // leads.project_id FK insert can never fail on a stale snapshot.
   let projectId: number | null = null
+  let projectName: string | null = null
   if (blockData) {
     const fields = Array.isArray((blockData as { fields?: unknown }).fields)
       ? ((blockData as { fields: unknown[] }).fields as Array<Record<string, unknown>>)
@@ -157,10 +179,13 @@ export const POST = withError(async (req: Request) => {
       if (Number.isInteger(candidate) && candidate > 0) {
         try {
           const [prows] = (await db.execute(sql`
-            SELECT id FROM projects
+            SELECT id, name FROM projects
             WHERE id = ${candidate} AND deleted_at IS NULL
-          `)) as unknown as [Array<{ id: number }>]
-          if (prows[0]) projectId = prows[0].id
+          `)) as unknown as [Array<{ id: number; name: string }>]
+          if (prows[0]) {
+            projectId = prows[0].id
+            projectName = prows[0].name
+          }
         } catch {
           // best-effort; the lead lands unbound
         }
@@ -168,9 +193,18 @@ export const POST = withError(async (req: Request) => {
     }
   }
 
+  // The form's name comes from the stored block (operator-set), falling back
+  // to what the page sent for a form with no block id.
+  const storedName = blockData
+    ? [blockData.formName, blockData.heading].find(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0,
+      )
+    : undefined
+  const formName = oneLine(storedName ?? body._formName, 120) ?? 'Form'
+
   const [insertRes] = (await db.execute(sql`
-    INSERT INTO leads (source, name, email, phone, message, payload, enquiry_type, project_id, ip, user_agent)
-    VALUES ('form', ${name}, ${normEmail || null}, ${phone}, ${message}, ${JSON.stringify(items)}, 'enquiry', ${projectId}, ${ip}, ${userAgent})
+    INSERT INTO leads (source, name, email, phone, message, payload, form_name, cta_label, page_path, enquiry_type, project_id, ip, user_agent)
+    VALUES ('form', ${name}, ${normEmail || null}, ${phone}, ${message}, ${JSON.stringify(items)}, ${formName}, ${ctaLabel}, ${pagePath}, 'enquiry', ${projectId}, ${ip}, ${userAgent})
   `)) as unknown as [{ insertId: number }]
   const leadId = Number(insertRes.insertId)
 
@@ -332,6 +366,9 @@ export const POST = withError(async (req: Request) => {
     // Server-resolved project binding wins over any client-sent value —
     // the CRM field-map sees the same trusted id the lead row carries.
     if (projectId !== null) cavecmsFields.project_id = String(projectId)
+    cavecmsFields.form_name = formName
+    if (ctaLabel) cavecmsFields.cta_label = ctaLabel
+    if (pagePath) cavecmsFields.page_path = pagePath
     const { dispatchLeadToCrms } = await import('@/lib/crm/dispatch')
     await dispatchLeadToCrms({
       leadId,
@@ -355,19 +392,30 @@ export const POST = withError(async (req: Request) => {
     const { getLeadNotificationRecipient } = await import('@/lib/email/transport')
     const to = await getLeadNotificationRecipient()
     if (to) {
-      const rows = items
+      // Where it came from first, then what the visitor sent.
+      const origin: Array<{ label: string; value: string }> = [
+        { label: 'Form', value: formName },
+        ...(ctaLabel ? [{ label: 'Button clicked', value: ctaLabel }] : []),
+        ...(pagePath ? [{ label: 'Page', value: pagePath }] : []),
+        ...(projectName ? [{ label: 'Project', value: projectName }] : []),
+      ]
+      const all = [...origin, ...items]
+      const rows = all
         .map((it) => `<tr><td style="padding:6px 12px;color:#888;">${escapeHtml(it.label)}</td><td style="padding:6px 12px;">${escapeHtml(it.value)}</td></tr>`)
         .join('')
+      const subject = `New ${formName} submission${projectName ? ` (${projectName})` : ''}`
       await enqueueEmail({
         to,
-        subject: `New ${formName} submission`,
-        html: `<h2>New ${escapeHtml(formName)} submission</h2><table>${rows}</table>`,
-        text: items.map((it) => `${it.label}: ${it.value}`).join('\n'),
+        subject,
+        html: `<h2>${escapeHtml(subject)}</h2><table>${rows}</table>`,
+        text: all.map((it) => `${it.label}: ${it.value}`).join('\n'),
       })
     }
   } catch (e) {
     await logEnqueueFailure('form', normEmail || 'unknown', e)
   }
 
-  return Response.json({ ok: true, downloads, emailed: emailedFile })
+  // `saved` tells the form the lead is in, so it may go on to a thank-you
+  // page. The neutral replies for refused submissions never carry it.
+  return Response.json({ ok: true, saved: true, downloads, emailed: emailedFile })
 })

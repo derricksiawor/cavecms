@@ -67,6 +67,9 @@ export function parseCreatedAtIdCursor(
   return { beforeCreatedAt: d, beforeId: id }
 }
 
-export function formatCreatedAtIdCursor(createdAt: Date, id: number): string {
-  return `${createdAt.toISOString()}_${id}`
+export function formatCreatedAtIdCursor(createdAt: Date | string, id: number): string {
+  // Raw db.execute rows carry DATETIME/TIMESTAMP as text from the driver
+  // ("2026-11-27 18:10:12.345", UTC on our connections), not as a Date.
+  const d = createdAt instanceof Date ? createdAt : new Date(`${String(createdAt).replace(' ', 'T')}Z`)
+  return `${d.toISOString()}_${id}`
 }

@@ -141,6 +141,7 @@ export type SeedBlockType =
   | 'lx_timeline'
   | 'lx_icon'
   | 'lx_form'
+  | 'lx_form_thanks'
 
 export interface SeedEntry {
   type: SeedBlockType
@@ -254,6 +255,7 @@ export const CATEGORY_BY_TYPE: Record<SeedBlockType, BlockCategory> = {
   lx_embed: 'embed',
   lx_code: 'embed',
   lx_form: 'embed',
+  lx_form_thanks: 'embed',
   // Dynamic
   lx_featured_projects: 'dynamic',
   lx_posts: 'dynamic',
@@ -751,6 +753,14 @@ export const SEED_ENTRIES: readonly SeedEntry[] = [
     aliases: ['brochure', 'lead magnet', 'download', 'pdf'],
     keywords: ['gate', 'deliver', 'file', 'whitepaper', 'guide'],
   },
+  {
+    type: 'lx_form_thanks',
+    label: 'Form thank-you',
+    description: 'For a thank-you page: shows the message of the form the visitor just sent.',
+    icon: Mail,
+    aliases: ['thank you', 'thanks', 'confirmation', 'success'],
+    keywords: ['form', 'lead', 'conversion', 'redirect', 'sent'],
+  },
 ]
 
 export const SEED_DATA: Record<SeedBlockType, Record<string, unknown>> = {
@@ -764,6 +774,12 @@ export const SEED_DATA: Record<SeedBlockType, Record<string, unknown>> = {
       { name: 'message', label: 'Message', type: 'textarea', required: true, role: 'none' },
     ],
     submitLabel: 'Send message',
+  },
+  // lx_form_thanks — the thank-you panel for a form's thank-you page.
+  lx_form_thanks: {
+    eyebrow: 'Thank you',
+    headline: 'Thank you',
+    body: 'We have your message and will be in touch soon.',
   },
 
   // ─── Luxury redesign seeds ──────────────────────────────────────

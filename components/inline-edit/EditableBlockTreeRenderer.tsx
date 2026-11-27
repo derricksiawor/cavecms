@@ -247,6 +247,7 @@ function EditableSectionSlot({
         columnCount={columns.length}
         sectionId={section.id}
         exposeId
+        editing
         media={media}
       >
         {columns.map((col) => (
