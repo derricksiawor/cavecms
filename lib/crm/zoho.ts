@@ -1,5 +1,7 @@
 import 'server-only'
 import { getRawSetting } from '@/lib/integrations/getRawSetting'
+import type { SettingsValue } from '@/lib/cms/settings-registry'
+import { openSealed } from '@/lib/security/sealedSettings'
 import { logDispatch, scrubPii, type LeadSource } from './hubspot'
 import { OUTBOUND_TIMEOUT_MS, type ZohoModule } from './types'
 
@@ -186,16 +188,17 @@ export async function listZohoModuleFields(creds: ZohoOauthCreds, module: string
   }
 }
 
+/** OAuth credentials from the Zoho CRM setting, opened for use; null when OAuth isn't fully set up. */
+export function zohoOauthCredsFrom(cfg: SettingsValue<'integrations_zoho_crm'>): ZohoOauthCreds | null {
+  if (!cfg.enabled || cfg.authMode !== 'oauth' || !cfg.oauthClientId) return null
+  const clientSecret = openSealed('integrations_zoho_crm', 'oauthClientSecret', cfg.oauthClientSecret)
+  const refreshToken = openSealed('integrations_zoho_crm', 'oauthRefreshToken', cfg.oauthRefreshToken)
+  if (!clientSecret || !refreshToken) return null
+  return { region: cfg.region, clientId: cfg.oauthClientId, clientSecret, refreshToken }
+}
+
 export async function getZohoOauthCreds(): Promise<ZohoOauthCreds | null> {
-  const cfg = await getRawSetting('integrations_zoho_crm')
-  if (!cfg.enabled || cfg.authMode !== 'oauth') return null
-  if (!cfg.oauthClientId || !cfg.oauthClientSecret || !cfg.oauthRefreshToken) return null
-  return {
-    region: cfg.region,
-    clientId: cfg.oauthClientId,
-    clientSecret: cfg.oauthClientSecret,
-    refreshToken: cfg.oauthRefreshToken,
-  }
+  return zohoOauthCredsFrom(await getRawSetting('integrations_zoho_crm'))
 }
 
 // ─────────────────────── Lead dispatch ───────────────────────

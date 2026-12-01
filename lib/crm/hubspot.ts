@@ -2,6 +2,7 @@ import 'server-only'
 import { sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { getRawSetting } from '@/lib/integrations/getRawSetting'
+import { openSealed } from '@/lib/security/sealedSettings'
 import {
   CRM_DISPATCH_STATUSES,
   RETRY_TERMINAL_OUTCOMES,
@@ -373,8 +374,9 @@ function computeNextRetry(status: LogDispatchArgs['status'], attempt: number): D
 // logging a row — no destination to dispatch to).
 export async function getHubspotCreds(): Promise<HubspotCreds | null> {
   const cfg = await getRawSetting('integrations_hubspot')
-  if (!cfg.enabled || !cfg.portalId || !cfg.privateAppAccessToken) return null
-  return { portalId: cfg.portalId, privateAppAccessToken: cfg.privateAppAccessToken }
+  if (!cfg.enabled || !cfg.portalId) return null
+  const token = openSealed('integrations_hubspot', 'privateAppAccessToken', cfg.privateAppAccessToken)
+  return token ? { portalId: cfg.portalId, privateAppAccessToken: token } : null
 }
 
 // Re-exports for backward compat with any caller importing

@@ -318,6 +318,28 @@ export async function register(): Promise<void> {
     })()
   }
 
+  // ─── Encrypt CRM secrets saved before encryption at rest ──
+  // A HubSpot key or Zoho OAuth secret saved by an older CaveCMS sits in
+  // the settings row as plain text. Seal it now so database dumps and
+  // off-site backups stop carrying it. A single SELECT per key when there is
+  // nothing to do. Fire-and-forget like the backfills around it.
+  if (env.NODE_ENV !== 'test') {
+    void (async () => {
+      try {
+        const { sealLegacySettingSecrets } = await import('@/lib/security/sealedSettings')
+        await sealLegacySettingSecrets()
+      } catch (e) {
+        console.error(
+          JSON.stringify({
+            level: 'error',
+            msg: 'seal_legacy_setting_secrets_failed',
+            err: e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200),
+          }),
+        )
+      }
+    })()
+  }
+
   // ─── One-time posts → CMS-blocks backfill (customer auto-migration) ──
   // Symmetric with the projects backfill above (spec §12). After an
   // update restarts the app, move any post whose body has not yet landed

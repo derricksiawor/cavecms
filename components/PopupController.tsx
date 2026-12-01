@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
-import { linkLabel, rememberAnchor } from '@/lib/forms/leadContext'
+import { CARRY_KEY, CARRY_MAX_AGE_MS, linkLabel, rememberAnchor } from '@/lib/forms/leadContext'
 
 // Opens and closes popup sections (a section with "Show as a popup" renders
 // as <dialog data-cms-popup id={htmlId}>, see renderShell SectionFrame).
@@ -16,8 +16,6 @@ import { linkLabel, rememberAnchor } from '@/lib/forms/leadContext'
 //
 // Open and close run one CSS animation on the panel and its backdrop
 // (globals.css .cms-popup). Closing waits for that animation to end.
-
-const CARRY_KEY = 'cms-popup-cta'
 
 function idFrom(hash: string): string | null {
   if (hash.length < 2) return null
@@ -101,6 +99,10 @@ export function PopupController() {
   const pathname = usePathname()
 
   useEffect(() => {
+    // From here on this controller handles link clicks, not the early script
+    // in the page head (EARLY_LINK_SCRIPT).
+    const w = window as Window & { __cmsPopups?: boolean }
+    w.__cmsPopups = true
     let downTarget: EventTarget | null = null
     const onPointerDown = (e: PointerEvent) => {
       downTarget = e.target
@@ -148,7 +150,7 @@ export function PopupController() {
           try {
             sessionStorage.setItem(
               CARRY_KEY,
-              JSON.stringify({ path: url.pathname, hash: url.hash, label, from: location.pathname }),
+              JSON.stringify({ path: url.pathname, hash: url.hash, label, from: location.pathname, t: Date.now() }),
             )
           } catch {
             // storage blocked: the lead just won't carry the button wording
@@ -206,6 +208,7 @@ export function PopupController() {
     document.addEventListener('cancel', onCancel, true)
     document.addEventListener('close', onClose, true)
     return () => {
+      w.__cmsPopups = false
       window.removeEventListener('pageshow', onPageShow)
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('click', onClick, true)
@@ -216,29 +219,43 @@ export function PopupController() {
   }, [])
 
   // An address that names a popup opens it: on first load, after moving to
-  // another page, and when the hash changes.
+  // another page, and when the hash changes. The wording of the link that led
+  // here comes from this controller on another page, or from the early script
+  // when the link was clicked before this controller started.
   useEffect(() => {
     const openFromHash = () => {
-      const d = popupFor(location.hash)
-      if (!d) return
-      let label = ''
-      let from = location.pathname
+      let carried: { label: string; from: string } | null = null
       try {
-        const carried = JSON.parse(sessionStorage.getItem(CARRY_KEY) ?? 'null') as {
+        const c = JSON.parse(sessionStorage.getItem(CARRY_KEY) ?? 'null') as {
           path?: string
           hash?: string
           label?: string
           from?: string
+          t?: number
         } | null
-        if (carried?.hash === location.hash && carried.path === location.pathname) {
-          label = String(carried.label ?? '').slice(0, 120)
-          if (typeof carried.from === 'string' && carried.from.startsWith('/')) from = carried.from
+        // An entry for another page is that page's to use: the page a link
+        // was clicked on can start up while the next page is still loading.
+        if (c && c.path === location.pathname) {
+          if (c.hash === location.hash && Date.now() - (c.t ?? 0) < CARRY_MAX_AGE_MS) {
+            carried = {
+              label: String(c.label ?? '').slice(0, 120),
+              from: typeof c.from === 'string' && c.from.startsWith('/') ? c.from : location.pathname,
+            }
+          }
+          sessionStorage.removeItem(CARRY_KEY)
         }
-        sessionStorage.removeItem(CARRY_KEY)
       } catch {
-        // storage blocked or malformed: open without the button wording
+        // storage blocked or malformed: go on without the button wording
       }
-      openPopup(d, label, from)
+      const d = popupFor(location.hash)
+      if (d) {
+        openPopup(d, carried?.label ?? '', carried?.from ?? location.pathname)
+        return
+      }
+      // A section link clicked before this controller started: an inline
+      // form in that section records it as the button the visitor used.
+      const id = idFrom(location.hash)
+      if (carried && id) rememberAnchor(location.pathname, id, carried.label)
     }
     const frame = requestAnimationFrame(openFromHash)
     window.addEventListener('hashchange', openFromHash)

@@ -34,6 +34,7 @@ import {
   encryptSecret,
   last4 as last4Of,
 } from '@/lib/security/secretCipher'
+import { sealSettingValue } from '@/lib/security/sealedSettings'
 import { resetActiveAiClientCache } from '@/lib/ai/client'
 
 interface SettingRow {
@@ -728,7 +729,8 @@ export const PATCH = withError(async (req: Request) => {
   // Returns true if a real change landed, false on no-op. The
   // post-TX revalidate is gated on that flag — no point bumping the
   // cache tag when nothing changed.
-  const newValueJson = JSON.stringify(parsed)
+  // CRM secrets are stored encrypted (lib/security/sealedSettings).
+  const newValueJson = JSON.stringify(sealSettingValue(body.key, parsed))
 
   // blog-system worktree (Phase 5): resolve the LIVE login path BEFORE the TX
   // (getResolvedLoginPath may itself open a TX on the auto-revert path; nesting

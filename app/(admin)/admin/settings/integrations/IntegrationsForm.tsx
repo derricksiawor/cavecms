@@ -38,10 +38,15 @@ const SOURCE_FIELDS: Record<(typeof HUBSPOT_LEAD_SOURCES)[number], string[]> = {
   brochure: ['name', 'email', 'phone', 'brochure_project'],
   inquiry: ['name', 'email', 'phone', 'message'],
   // Generic lx_form site-wide default. A form's field names are operator-defined
-  // and vary per form, so this fixed left column is just the role-mapped basics;
-  // the per-form CRM tab (block.data.crmDestinations) is the richer exact path.
+  // and vary per form, so these are the role-mapped basics; the editor lets the
+  // operator add any other name (suggested from the site's forms, see page.tsx).
   form: ['name', 'email', 'phone'],
 }
+
+// What a form lead carries besides its own fields (app/api/leads/form).
+const FORM_LEAD_EXTRAS = ['project_id', 'form_name', 'cta_label', 'page_path']
+const FIELD_NAME_RE = /^[a-z][a-z0-9_]{0,59}$/
+const MAX_FIELD_MAPPINGS = 40 // settings-registry fieldMapMaxKeys
 
 // ─────────────────────────── Value shapes ───────────────────────────
 
@@ -85,6 +90,8 @@ interface Row {
 
 interface Props {
   initial: Row[]
+  /** Field names used by the site's forms, offered when adding a mapping. */
+  formFieldNames: string[]
 }
 
 function findRow<T>(rows: Row[], key: string): { value: T; version: number; isSet: Record<string, boolean> } {
@@ -95,7 +102,7 @@ function findRow<T>(rows: Row[], key: string): { value: T; version: number; isSe
 
 // ─────────────────────────── Root ───────────────────────────
 
-export function IntegrationsForm({ initial }: Props) {
+export function IntegrationsForm({ initial, formFieldNames }: Props) {
   const toast = useToast()
   const reauthCtl = usePasswordReauth('Enter your password to save CRM credentials')
   const reauth = reauthCtl.ensureReauth
@@ -230,6 +237,9 @@ export function IntegrationsForm({ initial }: Props) {
         onDiscard={() => setZc(zcP)}
       />
       <PasswordPromptModal {...reauthCtl.modalProps} />
+      <datalist id="cms-form-field-names">
+        {[...new Set([...formFieldNames, ...FORM_LEAD_EXTRAS])].map((n) => <option key={n} value={n} />)}
+      </datalist>
     </section>
   )
 }
@@ -282,6 +292,17 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 }
 function FieldHelp({ children }: { children: React.ReactNode }) {
   return <span className="mt-1 block text-[11px] text-warm-stone/80">{children}</span>
+}
+
+// A secret is saved but this server can't decrypt it: it was encrypted with
+// another server's SECRETS_ENCRYPTION_KEY (a database restored from elsewhere,
+// or a changed key). `effect` says what stops working until it is entered again.
+function UnreadableSecret({ what, effect }: { what: string; effect: string }) {
+  return (
+    <p role="alert" className="mt-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800 animate-cavecms-fade-in">
+      The saved {what} can&rsquo;t be read on this server. {effect} Enter the {what} again and save.
+    </p>
+  )
 }
 
 // ─────────────────────────── GTM ───────────────────────────
@@ -501,6 +522,7 @@ function HubspotCard({ value, pristine, isSet, busy, onChange, onSave, onDiscard
       {/* Private App access token — write-only */}
       <div>
         <FieldLabel>Private App access token</FieldLabel>
+        {isSet.privateAppAccessTokenUnreadable && <UnreadableSecret what="token" effect="Leads still reach HubSpot, but Test connection and the HubSpot form lists can&rsquo;t work." />}
         {isSet.privateAppAccessToken && !showTokenInput ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-800">
@@ -605,6 +627,7 @@ function ZohoCrmCard({ value, pristine, isSet, busy, onChange, onSave, onDiscard
       {value.authMode === 'oauth' && (
         <div className="rounded-xl bg-cream-100/40 p-4 space-y-3">
           <p className="font-semibold text-near-black text-sm">OAuth credentials</p>
+          {(isSet.oauthClientSecretUnreadable || isSet.oauthRefreshTokenUnreadable) && <UnreadableSecret what="OAuth credentials" effect="Leads sent through OAuth aren&rsquo;t reaching Zoho." />}
           {isSet.oauthClientId && isSet.oauthClientSecret && isSet.oauthRefreshToken && !showOauthInputs ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-800">
@@ -734,28 +757,75 @@ function FieldMapEditor({
   fieldMap: Record<string, string>
   onChange: (m: Record<string, string>) => void
 }) {
-  const cavecmsFields = SOURCE_FIELDS[source]
+  const defaults = SOURCE_FIELDS[source]
+  // Rows added this visit stay listed while their CRM name is still blank.
+  const [added, setAdded] = useState<string[]>([])
+  const [draft, setDraft] = useState('')
+  const rows = [...new Set([...defaults, ...Object.keys(fieldMap), ...added])]
+  const setRow = (f: string, crm: string) => {
+    const next = { ...fieldMap }
+    const v = crm.trim()
+    if (v) next[f] = v
+    else delete next[f]
+    // Keep a saved row on screen while its CRM name is being retyped.
+    if (!v && !defaults.includes(f)) setAdded((a) => (a.includes(f) ? a : [...a, f]))
+    onChange(next)
+  }
+  const removeRow = (f: string) => {
+    setAdded((a) => a.filter((x) => x !== f))
+    const next = { ...fieldMap }
+    delete next[f]
+    onChange(next)
+  }
+  const name = draft.trim()
+  const mappingsOrPending = new Set([...Object.keys(fieldMap), ...added]).size
+  const canAdd = FIELD_NAME_RE.test(name) && !rows.includes(name) && mappingsOrPending < MAX_FIELD_MAPPINGS
+  const addRow = () => {
+    if (!canAdd) return
+    setAdded((a) => [...a, name])
+    setDraft('')
+  }
   return (
     <div className="space-y-1.5">
       <FieldLabel>Field map (CaveCMS → CRM)</FieldLabel>
       <div className="space-y-1.5">
-        {cavecmsFields.map((f) => (
-          <div key={f} className="flex items-center gap-2">
-            <code className="w-32 shrink-0 text-xs font-mono text-warm-stone">{f}</code>
-            <span className="text-warm-stone/50">→</span>
+        {rows.map((f) => (
+          <div key={f} className="flex items-center gap-2 animate-cavecms-fade-in">
+            <code className="w-32 shrink-0 truncate text-xs font-mono text-warm-stone" title={f}>{f}</code>
+            <span className="text-warm-stone/50" aria-hidden="true">→</span>
             <Input value={fieldMap[f] ?? ''} maxLength={120} placeholder="crm_field_name" spellCheck={false} autoCapitalize="off"
-              onChange={(e) => {
-                const v = e.target.value.trim()
-                const next = { ...fieldMap }
-                if (v) next[f] = v
-                else delete next[f]
-                onChange(next)
-              }}
+              aria-label={`CRM field for ${f}`}
+              onChange={(e) => setRow(f, e.target.value)}
             />
+            {!defaults.includes(f) && (
+              <button type="button" onClick={() => removeRow(f)} aria-label={`Remove ${f}`} title={`Remove ${f}`}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-warm-stone transition-colors duration-standard ease-standard hover:bg-cream-100 hover:text-near-black cavecms-focus-ring">
+                ×
+              </button>
+            )}
           </div>
         ))}
       </div>
-      <FieldHelp>Leave a row blank to skip that field. Unmapped fields aren&rsquo;t sent to the CRM.</FieldHelp>
+      {source === 'form' && (
+        <div className="flex items-center gap-2 pt-1">
+          <Input value={draft} maxLength={60} placeholder="Add a field, such as first_name" spellCheck={false} autoCapitalize="off"
+            list="cms-form-field-names" aria-label="Field to add"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addRow()
+              }
+            }}
+          />
+          <Button type="button" size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={addRow} disabled={!canAdd}>Add field</Button>
+        </div>
+      )}
+      <FieldHelp>
+        {source === 'form'
+          ? <>Every form sends its own field names, plus form_name (which form), cta_label (the button clicked), page_path (the page) and project_id. Leave a row blank to skip that field.</>
+          : <>Leave a row blank to skip that field. Unmapped fields aren&rsquo;t sent to the CRM.</>}
+      </FieldHelp>
     </div>
   )
 }

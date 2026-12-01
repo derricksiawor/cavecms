@@ -681,6 +681,10 @@ const hubspotFormId = z.string().uuid()
 const hubspotFieldMap = z.record(z.string().max(60), z.string().max(120))
 const zohoFieldMap = z.record(z.string().max(60), z.string().max(120))
 const fieldMapMaxKeys = (m: Record<string, string>) => Object.keys(m).length <= 40
+// A CRM secret. The settings PATCH route stores it encrypted (see
+// lib/security/sealedSettings); a plain string is a value saved before that,
+// sealed at the next boot.
+const sealedSecret = (plain: z.ZodString) => z.union([plain, encryptedSecretSchema])
 
 const integrationsGtm = z
   .object({
@@ -744,7 +748,7 @@ const integrationsHubspot = z
     // admin Integrations page — the server-side render redacts it
     // before handing to the form, and PATCH preserves the stored
     // value when an incoming value is empty/undefined.
-    privateAppAccessToken: z.string().min(20).max(200).optional(),
+    privateAppAccessToken: sealedSecret(z.string().min(20).max(200)).optional(),
     // Independently toggles the tracking script that mints the
     // hubspotutk cookie (visitor attribution for Forms API submits).
     trackingEnabled: z.boolean(),
@@ -774,8 +778,8 @@ const integrationsZohoCrm = z
     // Refresh token rotation happens server-side in lib/crm/zoho.ts.
     // All three redacted by the integrations page render path.
     oauthClientId: z.string().min(10).max(200).optional(),
-    oauthClientSecret: z.string().min(10).max(200).optional(),
-    oauthRefreshToken: z.string().min(10).max(400).optional(),
+    oauthClientSecret: sealedSecret(z.string().min(10).max(200)).optional(),
+    oauthRefreshToken: sealedSecret(z.string().min(10).max(400)).optional(),
     formSourceMap: z.record(leadSource, zohoDestination).optional(),
   })
   .refine(

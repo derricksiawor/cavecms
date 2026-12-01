@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { requireRoleOrRedirect } from '@/lib/auth/requireRoleOrRedirect'
 import { registry, type SettingsKey } from '@/lib/cms/settings-registry'
+import { openSealed } from '@/lib/security/sealedSettings'
 import { IntegrationsForm } from './IntegrationsForm'
 
 // Admin-only third-party integrations. Mirrors the Security page
@@ -60,8 +61,17 @@ function redactCredentials(key: string, value: unknown): { value: unknown; isSet
         ? ['oauthClientId', 'oauthClientSecret', 'oauthRefreshToken']
         : []
   for (const f of secretFields) {
-    isSet[f] = typeof v[f] === 'string' && (v[f] as string).length > 0
-    if (isSet[f]) v[f] = ''
+    // A saved secret is an encrypted envelope (or a plain string saved
+    // before encryption); either way only its presence leaves the server.
+    isSet[f] = v[f] != null && v[f] !== ''
+    // An envelope this server can't decrypt counts as not saved, and the
+    // form says why (`<field>Unreadable`).
+    if (isSet[f] && typeof v[f] === 'object' && (key === 'integrations_hubspot' || key === 'integrations_zoho_crm')) {
+      const readable = openSealed(key, f, v[f] as Parameters<typeof openSealed>[2]) !== undefined
+      isSet[f] = readable
+      if (!readable) isSet[`${f}Unreadable`] = true
+    }
+    if (v[f] != null && v[f] !== '') v[f] = ''
   }
   // Zoho `formSourceMap.*.webformAuthToken` — the xnQsjsdp token
   // that ships in public Zoho webforms. Lower impact than the
@@ -131,6 +141,20 @@ export default async function IntegrationsSettingsPage() {
     }
   })
 
+  // Field names the site's forms use, offered when mapping form leads to a CRM.
+  const [formRows] = (await db.execute(sql`
+    SELECT data FROM content_blocks WHERE block_type = 'lx_form' AND deleted_at IS NULL
+  `)) as unknown as [Array<{ data: unknown }>]
+  const formFieldNames = new Set<string>()
+  for (const r of formRows) {
+    try {
+      const d = (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as { fields?: Array<{ name?: unknown }> }
+      for (const f of d?.fields ?? []) if (typeof f?.name === 'string') formFieldNames.add(f.name)
+    } catch {
+      // a malformed block just offers no names
+    }
+  }
+
   return (
     <div className="max-w-4xl">
       <p className="text-[11px] font-semibold uppercase tracking-[0.32em] text-copper-600">
@@ -146,7 +170,7 @@ export default async function IntegrationsSettingsPage() {
         write-only: we&rsquo;ll show <em>Token saved</em> after a successful save
         and never echo the value back. Editing a CRM token re-prompts for your password.
       </p>
-      <IntegrationsForm initial={rows} />
+      <IntegrationsForm initial={rows} formFieldNames={[...formFieldNames].sort()} />
     </div>
   )
 }

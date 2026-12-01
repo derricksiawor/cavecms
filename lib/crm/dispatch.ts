@@ -4,7 +4,7 @@ import { db } from '@/db/client'
 import { getRawSetting } from '@/lib/integrations/getRawSetting'
 import { contactFormCrmDestinationsSchema } from '@/lib/cms/block-registry'
 import { submitHubspotForm, logDispatch } from './hubspot'
-import { submitZohoOauth, submitZohoWebform, type ZohoOauthCreds } from './zoho'
+import { submitZohoOauth, submitZohoWebform, zohoOauthCredsFrom, type ZohoOauthCreds } from './zoho'
 import { type LeadSource, type ZohoModule } from './types'
 
 // Lead-source CRM dispatcher. Called by every public lead submit
@@ -108,11 +108,7 @@ export async function dispatchLeadToCrms(payload: LeadPayload): Promise<void> {
       dispatches.map((item) => insertPendingRow(payload, item.dest, item.mappedFields)),
     )
 
-    const zohoOauthCreds: ZohoOauthCreds | null =
-      zoho.enabled && zoho.authMode === 'oauth' &&
-      zoho.oauthClientId && zoho.oauthClientSecret && zoho.oauthRefreshToken
-        ? { region: zoho.region, clientId: zoho.oauthClientId, clientSecret: zoho.oauthClientSecret, refreshToken: zoho.oauthRefreshToken }
-        : null
+    const zohoOauthCreds = zohoOauthCredsFrom(zoho)
 
     queueMicrotask(() => {
       void runOutboundHttp(payload, dispatches, pendingIds, hubspot, zohoOauthCreds, zoho.region).catch((err) => {
@@ -141,7 +137,8 @@ export async function dispatchLeadToCrms(payload: LeadPayload): Promise<void> {
 interface HubspotConfig {
   enabled: boolean
   portalId?: string
-  privateAppAccessToken?: string
+  // Only checked for presence: lead submits go to the public Forms API.
+  privateAppAccessToken?: unknown
 }
 
 type ZohoRegion = 'com' | 'eu' | 'in' | 'com.au' | 'jp'

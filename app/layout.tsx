@@ -20,6 +20,7 @@ import { ThirdPartyScripts, ThirdPartyBodyScripts } from '@/components/ThirdPart
 import { CookieConsent } from '@/components/consent/CookieConsent'
 import { MobileCtaBar } from '@/components/MobileCtaBar'
 import { PopupController } from '@/components/PopupController'
+import { EARLY_LINK_SCRIPT } from '@/lib/forms/leadContext'
 import { isSafeSiteCss, siteCssVersion } from '@/lib/cms/customCss'
 import { env } from '@/lib/env'
 import './globals.css'
@@ -189,6 +190,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" suppressHydrationWarning>
       <head>
         <meta name="csp-nonce" content={nonce} />
+        {/* First in <head>: keeps the wording of a link clicked before the
+           page's scripts load (lib/forms/leadContext EARLY_LINK_SCRIPT).
+           suppressHydrationWarning: the browser clears the nonce attribute. */}
+        {!isInstallWizard && !isDashboard && (
+          <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: EARLY_LINK_SCRIPT }} />
+        )}
         {fontHref && (
           <>
             <link rel="preconnect" href="https://fonts.googleapis.com" />
