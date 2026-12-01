@@ -322,20 +322,26 @@ export async function register(): Promise<void> {
   // A HubSpot key or Zoho OAuth secret saved by an older CaveCMS sits in
   // the settings row as plain text. Seal it now so database dumps and
   // off-site backups stop carrying it. A single SELECT per key when there is
-  // nothing to do. Fire-and-forget like the backfills around it.
+  // nothing to do. Fire-and-forget like the backfills around it. On shared
+  // hosts the first database queries after a restart can time out, so it
+  // tries again after 15 seconds, 1 minute and 5 minutes; the next restart
+  // tries again too.
   if (env.NODE_ENV !== 'test') {
     void (async () => {
-      try {
-        const { sealLegacySettingSecrets } = await import('@/lib/security/sealedSettings')
-        await sealLegacySettingSecrets()
-      } catch (e) {
-        console.error(
-          JSON.stringify({
-            level: 'error',
-            msg: 'seal_legacy_setting_secrets_failed',
-            err: e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200),
-          }),
-        )
+      for (const waitMs of [0, 15_000, 60_000, 300_000]) {
+        if (waitMs) await new Promise((r) => setTimeout(r, waitMs).unref())
+        try {
+          const { sealLegacySettingSecrets } = await import('@/lib/security/sealedSettings')
+          if (await sealLegacySettingSecrets()) return
+        } catch (e) {
+          console.error(
+            JSON.stringify({
+              level: 'error',
+              msg: 'seal_legacy_setting_secrets_failed',
+              err: e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200),
+            }),
+          )
+        }
       }
     })()
   }

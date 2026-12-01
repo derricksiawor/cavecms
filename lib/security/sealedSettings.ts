@@ -53,8 +53,12 @@ export function sealSettingValue<T>(key: string, value: T): T {
   return out as T
 }
 
-/** Encrypts secrets that were saved in plain text before sealing existed. */
-export async function sealLegacySettingSecrets(): Promise<void> {
+/**
+ * Encrypts secrets that were saved in plain text before sealing existed.
+ * Returns false when a key could not be checked, so the caller can try again.
+ */
+export async function sealLegacySettingSecrets(): Promise<boolean> {
+  let done = true
   for (const key of Object.keys(SEALED_SETTING_FIELDS)) {
     try {
       const [rows] = (await db.execute(sql`
@@ -73,12 +77,16 @@ export async function sealLegacySettingSecrets(): Promise<void> {
       `)) as unknown as [{ affectedRows: number }]
       if (res.affectedRows) console.info(JSON.stringify({ level: 'info', msg: 'sealed_legacy_setting_secrets', key }))
     } catch (err) {
+      done = false
+      const cause = (err as { cause?: { code?: unknown; message?: unknown } }).cause
       console.error(JSON.stringify({
         level: 'error',
         msg: 'seal_legacy_setting_secrets_failed',
         key,
         err: err instanceof Error ? err.message.slice(0, 200) : 'unknown',
+        cause: cause ? String(cause.code ?? cause.message ?? '').slice(0, 120) : undefined,
       }))
     }
   }
+  return done
 }
